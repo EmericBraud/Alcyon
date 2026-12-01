@@ -10,7 +10,9 @@ int compute_see(const Board &board, int sq, Piece target, Piece attacker, int fr
     int d = 0;
     U64 occupied = board.get_occupancy(NO_COLOR);
 
-    value[0] = Eval::get_piece_score(target);
+    // Coup calme (pas de piece capturee) : gain initial nul. pieces_score n'a
+    // que 6 cases, NO_PIECE en lirait une 7e.
+    value[0] = target == NO_PIECE ? 0 : Eval::get_piece_score(target);
     Piece victim = attacker;
 
     U64 all_attackers = MoveGen::attackers_to(sq, occupied, board);

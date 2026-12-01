@@ -128,6 +128,17 @@ namespace engine_constants
             PARAM_SPECIFIER int MinDepth = 3;
             PARAM_SPECIFIER int RConst = 4;
             PARAM_SPECIFIER int RDiv = 3;
+            // Condition d'eval de Stockfish (search.cpp, etape 9) : null move
+            // seulement si eval >= beta - EvalDepthFactor*depth
+            // - EvalImproving*improving + EvalMargin, et (CutNodeOnly) dans un
+            // noeud cut. EvalGate = 0 : pas de condition (comportement d'avant).
+            // Constantes de Stockfish reprises telles quelles : l'eval NNUE
+            // d'Alcyon est a la meme echelle (meme reseau, meme sortie brute).
+            PARAM_SPECIFIER int EvalGate = 1;
+            PARAM_SPECIFIER int CutNodeOnly = 1;
+            PARAM_SPECIFIER int EvalMargin = 365;
+            PARAM_SPECIFIER int EvalDepthFactor = 13;
+            PARAM_SPECIFIER int EvalImproving = 47;
         }
         namespace futility_pruning
         {
@@ -337,6 +348,12 @@ namespace engine_constants
             PARAM_SPECIFIER int MinDepth = 2;
             PARAM_SPECIFIER int RConst = 3;
             PARAM_SPECIFIER int RDiv = 5;
+            // Voir le bloc NNUE ; desactive pour l'eval HCE (echelle differente).
+            PARAM_SPECIFIER int EvalGate = 0;
+            PARAM_SPECIFIER int CutNodeOnly = 0;
+            PARAM_SPECIFIER int EvalMargin = 365;
+            PARAM_SPECIFIER int EvalDepthFactor = 13;
+            PARAM_SPECIFIER int EvalImproving = 47;
         }
         namespace futility_pruning
         {
@@ -473,4 +490,75 @@ namespace engine_constants
         }
     }
 #endif
+
+    // =====================================================================
+    // Mecanismes de recherche repris de Stockfish (branche sf-search), communs
+    // aux deux evals. Chaque mecanisme a un interrupteur (Enable), fixe, et des
+    // constantes reglables par SPSA. Valeurs de depart : celles de Stockfish
+    // ramenees a nos echelles (historiques plafonnes a HistMax = 4096 au lieu
+    // d'environ 7000 ; reductions en 1/1024 de ply ; eval a la meme echelle).
+    // =====================================================================
+    namespace search
+    {
+        namespace history
+        {
+            // Bonus d'historique = clamp(BonusMul * depth - BonusSub, 0, BonusMax),
+            // le meme en malus pour les coups essayes avant la coupure.
+            PARAM_SPECIFIER int BonusMul = 100;
+            PARAM_SPECIFIER int BonusSub = 50;
+            PARAM_SPECIFIER int BonusMax = 1200;
+            // Ordre des captures : score += capture_hist / CaptHistDiv.
+            PARAM_SPECIFIER int CaptHistDiv = 16;
+        }
+        namespace lmr2
+        {
+            // LMR facon Stockfish, en 1/1024 de ply. Enable = 0 : ancienne LMR.
+            PARAM_SPECIFIER int Enable = 1;
+            PARAM_SPECIFIER int MinMoves = 2;   // reduit a partir du 2e coup (fixe)
+            PARAM_SPECIFIER int Pv = 1024;      // en moins dans un noeud PV
+            PARAM_SPECIFIER int Cut = 2048;     // en plus dans un noeud cut
+            PARAM_SPECIFIER int NotImproving = 512;
+            PARAM_SPECIFIER int NoTT = 0;
+            PARAM_SPECIFIER int Capture = 1024; // en moins pour les captures/promotions
+            PARAM_SPECIFIER int HistDiv = 8192; // r -= stat * 1024 / HistDiv
+            PARAM_SPECIFIER int DeeperMargin = 43;
+            PARAM_SPECIFIER int ShallowerMargin = 9;
+        }
+        namespace move_pruning
+        {
+            // Elagage coup par coup (remplace la futility par noeud). Enable = 0 :
+            // ancienne futility.
+            PARAM_SPECIFIER int Enable = 1;
+            PARAM_SPECIFIER int FutBase = 100;
+            PARAM_SPECIFIER int FutMul = 100;
+            PARAM_SPECIFIER int FutHistDiv = 64;
+            PARAM_SPECIFIER int FutMaxLmrDepth = 10; // fixe
+            PARAM_SPECIFIER int HistPruneMul = 3000;
+            PARAM_SPECIFIER int HistPruneMaxDepth = 4; // fixe
+            PARAM_SPECIFIER int SeeQuietMul = 10; // SEE en valeurs de pieces (pion = 78)
+        }
+        namespace singular2
+        {
+            // Extension double, extension negative et multi-cut. Enable = 0 :
+            // ancienne extension singuliere (+1 seulement).
+            PARAM_SPECIFIER int Enable = 1;
+            PARAM_SPECIFIER int BetaMul = 32;       // singular_beta = tt - BetaMul * depth / 16
+            PARAM_SPECIFIER int DoubleMargin = 20;
+            PARAM_SPECIFIER int TtDepthGap = 3;     // entree TT d'au moins depth - 3 (fixe)
+        }
+        namespace razoring2
+        {
+            // Razoring verifie par la quiescence (Stockfish). 0 = ancien
+            // razoring, qui renvoyait la quiescence sans verifier.
+            PARAM_SPECIFIER int Verify = 1;
+        }
+        namespace null_move_pruning
+        {
+            // Reduction en 1/256 de ply : R = (RBase + depth * RDepth) / 256.
+            // RUse256 = 0 : ancienne formule RConst + depth / RDiv.
+            PARAM_SPECIFIER int RUse256 = 1;
+            PARAM_SPECIFIER int RBase = 1024;
+            PARAM_SPECIFIER int RDepth = 85;
+        }
+    }
 }

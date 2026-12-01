@@ -5,6 +5,8 @@
 #include <chrono>
 
 #include <atomic>
+#include <memory>
+#include <cstring>
 
 #include "engine/eval/tablebase.hpp"
 #include "engine/config/config.hpp"
@@ -84,13 +86,21 @@ namespace search
 // Historiques conserves d'une recherche a l'autre (PersistHistory) : une copie
 // dans EngineManager, allouee une fois, rechargee dans chaque worker au depart
 // d'une recherche et sauvee depuis le thread principal a la fin.
+// Historique de suite de coups : [coup precedent : piece][case d'arrivee]
+// [coup courant : piece][case d'arrivee], comme Stockfish (l'ancienne table
+// ignorait la piece du coup courant). 1,6 Mo par camp : alloue sur le tas.
+using ContHistTable = int[7][64][7][64];
+// Historique des captures : [piece qui capture][case][piece capturee].
+using CaptHistTable = int[7][64][7];
+
 struct SavedHeuristics
 {
     bool valid = false;
     int history_moves[2][64][64];
     Move counter_moves[2][7][64];
-    int continuation_hist_1[2][7][64][64];
-    int continuation_hist_2[2][7][64][64];
+    ContHistTable continuation_hist_1[2];
+    ContHistTable continuation_hist_2[2];
+    CaptHistTable capture_hist[2];
     int corr_hist[2][16384];
 };
 
@@ -113,8 +123,44 @@ struct SearchWorker
     int history_moves[2][64][64];
     Move killer_moves[engine_constants::search::MaxDepth][2];
     Move counter_moves[2][7][64];
-    int continuation_hist_1[2][7][64][64]; // [side][piece][from][to] for 1-ply continuation
-    int continuation_hist_2[2][7][64][64]; // [side][piece][from][to] for 2-ply continuation
+    // Tables lourdes (1,6 Mo par camp) : allouees une seule fois par
+    // EngineManager (hist_pool) et pretees au worker, qui est reconstruit a
+    // chaque recherche. Pas d'allocation par coup.
+    ContHistTable *cont_hist_1;
+    ContHistTable *cont_hist_2;
+    CaptHistTable capture_hist[2];
+
+    // Acces : coup precedent (piece, case d'arrivee), coup courant (piece, case).
+    int &ch1(Color us, const Move &prev, const Move &m) { return cont_hist_1[us][prev.get_from_piece()][prev.get_to_sq()][m.get_from_piece()][m.get_to_sq()]; }
+    int &ch2(Color us, const Move &prev, const Move &m) { return cont_hist_2[us][prev.get_from_piece()][prev.get_to_sq()][m.get_from_piece()][m.get_to_sq()]; }
+    int ch1(Color us, const Move &prev, const Move &m) const { return cont_hist_1[us][prev.get_from_piece()][prev.get_to_sq()][m.get_from_piece()][m.get_to_sq()]; }
+    int ch2(Color us, const Move &prev, const Move &m) const { return cont_hist_2[us][prev.get_from_piece()][prev.get_to_sq()][m.get_from_piece()][m.get_to_sq()]; }
+    // Piece capturee (en passant : pion).
+    static int captured_piece(const Move &m) { return m.get_flags() == Move::EN_PASSANT_CAP ? PAWN : m.get_to_piece(); }
+    int &capt_hist(Color us, const Move &m) { return capture_hist[us][m.get_from_piece()][m.get_to_sq()][captured_piece(m)]; }
+    int capt_hist(Color us, const Move &m) const { return capture_hist[us][m.get_from_piece()][m.get_to_sq()][captured_piece(m)]; }
+
+    // Somme des historiques d'un coup calme (LMR, elagage) : 2 x principal
+    // + les deux suites de coups, comme le statScore de Stockfish.
+    int quiet_stat(Color us, const Move &m, const Move &prev, const Move &prev_prev) const
+    {
+        int s = 2 * history_moves[us][m.get_from_sq()][m.get_to_sq()];
+        if (prev != 0)
+            s += ch1(us, prev, m);
+        if (prev_prev != 0)
+            s += ch2(us, prev_prev, m);
+        return s;
+    }
+    int cont_stat(Color us, const Move &m, const Move &prev, const Move &prev_prev) const
+    {
+        return (prev != 0 ? ch1(us, prev, m) : 0) + (prev_prev != 0 ? ch2(us, prev_prev, m) : 0);
+    }
+    // Bonus d'historique : lineaire en profondeur, plafonne (Stockfish).
+    static int hist_bonus(int depth)
+    {
+        namespace h = engine_constants::search::history;
+        return std::clamp(h::BonusMul * depth - h::BonusSub, 0, h::BonusMax);
+    }
     // Correction history (CorrHist) : [camp au trait][structure de pions], en 1/16 cp.
     int corr_hist[2][16384];
     int pawn_index() const
@@ -188,7 +234,9 @@ struct SearchWorker
         const std::chrono::steady_clock::time_point &start_time,
         const int &time_limit,
         const double (&lmr)[64][64],
-        int id)
+        int id,
+        ContHistTable *c1,
+        ContHistTable *c2)
         : manager(e),
           board(b), // Copie physique du plateau
           shared_tt(tt),
@@ -198,6 +246,8 @@ struct SearchWorker
           start_time_ref(start_time),
           time_limit_ms_ref(time_limit),
           lmr_table(lmr),
+          cont_hist_1(c1),
+          cont_hist_2(c2),
           thread_id(id)
     {
         clear_heuristics();
@@ -233,17 +283,23 @@ struct SearchWorker
                     history_moves[c][i][j] = h.history_moves[c][i][j] / d;
         std::memcpy(counter_moves, h.counter_moves, sizeof(counter_moves));
         std::memcpy(corr_hist, h.corr_hist, sizeof(corr_hist)); // pas de vieillissement : c'est une moyenne
-        int *dst1 = &continuation_hist_1[0][0][0][0], *dst2 = &continuation_hist_2[0][0][0][0];
-        const int *src1 = &h.continuation_hist_1[0][0][0][0], *src2 = &h.continuation_hist_2[0][0][0][0];
-        for (std::size_t k = 0; k < sizeof(continuation_hist_1) / sizeof(int); ++k)
+        constexpr std::size_t kCont = 2 * sizeof(ContHistTable) / sizeof(int);
+        int *dst1 = &cont_hist_1[0][0][0][0][0], *dst2 = &cont_hist_2[0][0][0][0][0];
+        const int *src1 = &h.continuation_hist_1[0][0][0][0][0], *src2 = &h.continuation_hist_2[0][0][0][0][0];
+        for (std::size_t k = 0; k < kCont; ++k)
             dst1[k] = src1[k] / d, dst2[k] = src2[k] / d;
+        int *dc = &capture_hist[0][0][0][0];
+        const int *sc = &h.capture_hist[0][0][0][0];
+        for (std::size_t k = 0; k < sizeof(capture_hist) / sizeof(int); ++k)
+            dc[k] = sc[k] / d;
     }
     void save_heuristics(SavedHeuristics &h) const
     {
         std::memcpy(h.history_moves, history_moves, sizeof(history_moves));
         std::memcpy(h.counter_moves, counter_moves, sizeof(counter_moves));
-        std::memcpy(h.continuation_hist_1, continuation_hist_1, sizeof(continuation_hist_1));
-        std::memcpy(h.continuation_hist_2, continuation_hist_2, sizeof(continuation_hist_2));
+        std::memcpy(h.continuation_hist_1, cont_hist_1, 2 * sizeof(ContHistTable));
+        std::memcpy(h.continuation_hist_2, cont_hist_2, 2 * sizeof(ContHistTable));
+        std::memcpy(h.capture_hist, capture_hist, sizeof(capture_hist));
         std::memcpy(h.corr_hist, corr_hist, sizeof(corr_hist));
         h.valid = true;
     }
@@ -252,8 +308,9 @@ struct SearchWorker
         std::memset(history_moves, 0, sizeof(history_moves));
         std::memset(killer_moves, 0, sizeof(killer_moves));
         std::memset(counter_moves, 0, sizeof(counter_moves));
-        std::memset(continuation_hist_1, 0, sizeof(continuation_hist_1));
-        std::memset(continuation_hist_2, 0, sizeof(continuation_hist_2));
+        std::memset(cont_hist_1, 0, 2 * sizeof(ContHistTable));
+        std::memset(cont_hist_2, 0, 2 * sizeof(ContHistTable));
+        std::memset(capture_hist, 0, sizeof(capture_hist));
         std::memset(corr_hist, 0, sizeof(corr_hist));
         for (int i = 0; i < engine_constants::search::MaxDepth + 8; ++i)
             static_eval_stack[i] = kEvalNone;

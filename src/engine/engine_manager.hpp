@@ -47,6 +47,17 @@ class EngineManager
     double lmr_table[64][64];
     // Historiques entre deux recherches (PersistHistory), ~500 Ko : alloues une fois.
     std::unique_ptr<SavedHeuristics> saved_heuristics = std::make_unique<SavedHeuristics>();
+    // Historiques de suite de coups des workers (2 x 3,2 Mo par fil), alloues
+    // une fois et seulement agrandis : au demarrage pour 1 fil, puis a
+    // "setoption Threads". Jamais a chaque recherche.
+    std::vector<std::unique_ptr<ContHistTable[]>> hist_pool;
+    void ensure_hist_pool(int n_threads)
+    {
+        while (static_cast<int>(hist_pool.size()) < 2 * n_threads)
+            hist_pool.push_back(std::make_unique<ContHistTable[]>(2));
+    }
+    ContHistTable *pool_c1(int t) { return hist_pool[2 * t].get(); }
+    ContHistTable *pool_c2(int t) { return hist_pool[2 * t + 1].get(); }
 
     std::jthread search_thread;
     alignas(64) std::atomic<bool> stop_search{false};
@@ -91,6 +102,7 @@ public:
     {
         tt.resize(512);
         init_lmr_table();
+        ensure_hist_pool(1);
         root_best_move = 0;
 
         num_threads_config = std::max(1u, std::thread::hardware_concurrency());
@@ -191,7 +203,8 @@ public:
         tt.next_generation();
 
         // 2. Création d'un worker unique (pas besoin de multithread pour un simple eval)
-        SearchWorker worker(*this, main_board, tt, tb, stop_search, total_nodes, start_time, time_limit, lmr_table, 0);
+        init_lmr_table(); // comme start_workers : les parametres LMR changes par setoption comptent
+        SearchWorker worker(*this, main_board, tt, tb, stop_search, total_nodes, start_time, time_limit, lmr_table, 0, pool_c1(0), pool_c2(0));
 
         // 3. Recherche par itérations successives (Iterative Deepening)
         int score = 0;
@@ -229,7 +242,8 @@ public:
         start_time = std::chrono::steady_clock::now();
         tt.next_generation();
 
-        SearchWorker worker(*this, position, tt, tb, stop_search, total_nodes, start_time, time_limit, lmr_table, 0);
+        init_lmr_table(); // comme start_workers : les parametres LMR changes par setoption comptent
+        SearchWorker worker(*this, position, tt, tb, stop_search, total_nodes, start_time, time_limit, lmr_table, 0, pool_c1(0), pool_c2(0));
 
         int score = 0;
         for (int d = 1; d <= engine_constants::search::MaxDepth; ++d)
@@ -283,7 +297,8 @@ public:
         soft_limit.store(0, std::memory_order_relaxed);
         tt.next_generation();
 
-        SearchWorker worker(*this, position, tt, tb, stop_search, total_nodes, start_time, time_limit, lmr_table, 0);
+        init_lmr_table(); // comme start_workers : les parametres LMR changes par setoption comptent
+        SearchWorker worker(*this, position, tt, tb, stop_search, total_nodes, start_time, time_limit, lmr_table, 0, pool_c1(0), pool_c2(0));
 
         start_time = std::chrono::steady_clock::now();
         int score = 0;
@@ -357,6 +372,7 @@ public:
             n = 1;
 
         num_threads_config = n;
+        ensure_hist_pool(n);
         logs::debug << "info string Threads set to " << num_threads_config << std::endl;
     }
 
@@ -383,10 +399,11 @@ private:
         // =========================
         // Création des workers
         // =========================
+        ensure_hist_pool(num_threads); // sans effet si deja fait par setoption Threads
         std::vector<SearchWorker> workers;
         workers.reserve(num_threads);
         for (int t = 0; t < num_threads; ++t)
-            workers.emplace_back(*this, main_board, tt, tb, stop_search, total_nodes, start_time, time_limit, lmr_table, t);
+            workers.emplace_back(*this, main_board, tt, tb, stop_search, total_nodes, start_time, time_limit, lmr_table, t, pool_c1(t), pool_c2(t));
         if (engine_constants::search::PersistHistory && saved_heuristics->valid)
             for (auto &worker : workers)
                 worker.load_heuristics(*saved_heuristics, engine_constants::search::PersistHistoryShift);

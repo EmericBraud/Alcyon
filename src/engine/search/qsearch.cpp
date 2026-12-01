@@ -163,23 +163,11 @@ int SearchWorker::score_quiet_history(int raw_score, const Move &move, const Mov
 {
     int score = raw_score;
 
-    // Continuation history 1-ply : indexed by previous move's piece and destination
+    // Suites de coups : [coup precedent][coup courant], piece comprise.
     if (prev_move != 0)
-    {
-        const int prev_piece = prev_move.get_from_piece();
-        const int prev_to = prev_move.get_to_sq();
-        const int move_to = move.get_to_sq();
-        score += continuation_hist_1[us][prev_piece][prev_to][move_to] / 2;
-    }
-
-    // Continuation history 2-ply : indexed by 2-moves-ago previous move
+        score += ch1(us, prev_move, move) / 2;
     if (prev_prev_move != 0)
-    {
-        const int prev_prev_piece = prev_prev_move.get_from_piece();
-        const int prev_prev_to = prev_prev_move.get_to_sq();
-        const int move_to = move.get_to_sq();
-        score += continuation_hist_2[us][prev_prev_piece][prev_prev_to][move_to] / 4;
-    }
+        score += ch2(us, prev_prev_move, move) / 4;
 
     return score;
 }

@@ -114,9 +114,11 @@ struct MovePicker
 
                     int final_score;
 
+                    // Historique des captures : departage les captures de meme MVV/LVA.
+                    const int ch = worker.capt_hist(Us, m) / engine_constants::search::history::CaptHistDiv;
                     if (victim > attacker)
                     {
-                        final_score = 10000 + mvv_score;
+                        final_score = 10000 + mvv_score + ch;
                     }
                     else
                     {
@@ -124,7 +126,7 @@ struct MovePicker
 
                         if (see_val >= 0)
                         {
-                            final_score = 8000 + mvv_score;
+                            final_score = 8000 + mvv_score + ch;
                         }
                         else
                         {

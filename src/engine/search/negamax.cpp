@@ -186,9 +186,16 @@ namespace search
             depth -= engine_constants::search::internal_iterative_reduction::Reduction;
     }
 
+    // Condition d'eval du null move (Stockfish, etape 9) : passer son tour ne
+    // peut prouver une coupure que si la position est deja au-dessus de beta ;
+    // sinon le null move echoue presque toujours et ses noeuds sont perdus.
     template <Color Us>
-    inline bool nmp(SearchWorker &worker, int depth, int ply, bool allow_null, bool in_check, bool is_mate_node, int alpha, int beta, int &return_score)
+    inline bool nmp_eval_ok(SearchWorker &worker, int depth, int ply, bool cut_node, int beta);
+
+    template <Color Us>
+    inline bool nmp(SearchWorker &worker, int depth, int ply, bool allow_null, bool in_check, bool is_mate_node, int alpha, int beta, int &return_score, bool cut_node)
     {
+        namespace nmpc = engine_constants::search::null_move_pruning;
         // Garde zugzwang : sans piece autre que les pions, "passer son tour"
         // n'est pas une borne inferieure du vrai coup -- en finale de pions
         // le trait est souvent un desavantage, et le null move prouve alors
@@ -196,12 +203,14 @@ namespace search
         const U64 non_pawn = worker.get_board().get_occupancy<Us>() &
                              ~worker.get_board().template get_piece_bitboard<Us, PAWN>() &
                              ~worker.get_board().template get_piece_bitboard<Us, KING>();
-        if (depth >= engine_constants::search::null_move_pruning::MinDepth && ply > 0 && allow_null && !in_check && !is_mate_node && beta < 9000 && alpha > -9000 && non_pawn != 0)
+        if (depth >= engine_constants::search::null_move_pruning::MinDepth && ply > 0 && allow_null && !in_check && !is_mate_node && beta < 9000 && alpha > -9000 && non_pawn != 0 &&
+            (!nmpc::EvalGate || nmp_eval_ok<Us>(worker, depth, ply, cut_node, beta)))
         {
             int stored_ep;
             worker.get_tt().prefetch(worker.get_board().get_hash());
             worker.get_board().play_null_move(stored_ep);
-            int R = engine_constants::search::null_move_pruning::RConst + depth / engine_constants::search::null_move_pruning::RDiv;
+            int R = nmpc::RUse256 ? (nmpc::RBase + depth * nmpc::RDepth) / 256
+                                  : nmpc::RConst + depth / nmpc::RDiv;
             R = std::min(R, depth - 1);
             int score = -worker.negamax<!Us>(depth - 1 - R, -beta, -beta + 1, ply + 1, false, false);
             worker.get_board().unplay_null_move(stored_ep);
@@ -213,6 +222,18 @@ namespace search
             }
         }
         return false;
+    }
+
+    template <Color Us>
+    inline bool nmp_eval_ok(SearchWorker &worker, int depth, int ply, bool cut_node, int beta)
+    {
+        namespace nmpc = engine_constants::search::null_move_pruning;
+        if (nmpc::CutNodeOnly && !cut_node)
+            return false;
+        // Eval statique (corrigee), memorisee : improving la relit ensuite.
+        const int se = node_static_eval<Us>(worker, ply);
+        const int improving = is_improving(worker, ply) ? 1 : 0;
+        return se >= beta - nmpc::EvalDepthFactor * depth - nmpc::EvalImproving * improving + nmpc::EvalMargin;
     }
 
     template <Color Us>
@@ -237,30 +258,50 @@ namespace search
         return false;
     }
 
+    // Extension singuliere. Renvoie l'extension du coup TT (-1, 0, 1 ou 2) ;
+    // multicut_score recoit un score >= beta quand la recherche d'exclusion
+    // montre que plusieurs coups battent beta (multi-cut : on coupe le noeud).
+    constexpr int kNoMulticut = -(1 << 30);
     template <Color Us>
-    inline bool is_singular_search(SearchWorker &worker, Move tt_move, int depth, int ply, bool in_check, bool cut_node, Move excluded_move, Move m)
+    inline int singular_extension(SearchWorker &worker, Move tt_move, int depth, int ply, bool in_check, bool cut_node, bool is_pv,
+                                  Move excluded_move, Move m, int beta, int &multicut_score)
     {
-        if (!in_check && depth >= engine_constants::search::singular::MinDepth && ply > 0 && m == tt_move && excluded_move == 0)
+        namespace s2 = engine_constants::search::singular2;
+        multicut_score = kNoMulticut;
+        if (in_check || depth < engine_constants::search::singular::MinDepth || ply == 0 || m != tt_move || excluded_move != 0)
+            return 0;
+        int tts = 0, ttd = 0;
+        TTFlag ttf = TT_EXACT;
+        if (s2::Enable)
         {
-            TTFlag ttf;
-            int tts;
-            Move ttm;
-            if (worker.get_tt().probe(worker.board.get_hash(), depth, ply, -engine_constants::eval::Inf, engine_constants::eval::Inf, tts, ttm, ttf))
-            {
-                if (ttf == TT_EXACT || ttf == TT_ALPHA)
-                {
-                    int singular_beta = tts - (depth * 2);
-                    int singular_depth = (depth - 1) / 2;
-                    int score = worker.negamax<Us>(singular_depth, singular_beta - 1, singular_beta, ply, false, cut_node, m);
-
-                    if (score < singular_beta)
-                    {
-                        return true;
-                    }
-                }
-            }
+            // Borne basse ou exacte, d'au moins depth - TtDepthGap (Stockfish).
+            if (!worker.get_tt().peek(worker.board.get_hash(), ply, tts, ttd, ttf) || ttd < depth - s2::TtDepthGap ||
+                !(ttf == TT_EXACT || ttf == TT_BETA) ||
+                std::abs(tts) >= engine_constants::eval::MateScore - engine_constants::search::MaxDepth)
+                return 0;
         }
-        return false;
+        else
+        {
+            Move ttm;
+            if (!worker.get_tt().probe(worker.board.get_hash(), depth, ply, -engine_constants::eval::Inf, engine_constants::eval::Inf, tts, ttm, ttf) ||
+                !(ttf == TT_EXACT || ttf == TT_ALPHA))
+                return 0;
+        }
+        const int singular_beta = tts - (s2::Enable ? s2::BetaMul * depth / 16 : depth * 2);
+        const int singular_depth = (depth - 1) / 2;
+        const int score = worker.negamax<Us>(singular_depth, singular_beta - 1, singular_beta, ply, false, cut_node, m);
+        if (score < singular_beta)
+            return (s2::Enable && !is_pv && score < singular_beta - s2::DoubleMargin) ? 2 : 1;
+        if (!s2::Enable)
+            return 0;
+        if (score >= beta && std::abs(score) < engine_constants::eval::MateScore - engine_constants::search::MaxDepth)
+        {
+            multicut_score = score;
+            return 0;
+        }
+        if (tts >= beta || cut_node)
+            return -1;
+        return 0;
     }
 
     bool should_lmp(bool in_check, int depth, bool is_tactical, int moves_searched, bool improving)
@@ -423,7 +464,14 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
     const bool is_mate_node = (alpha < engine_constants::eval::MateScore && beta > -engine_constants::eval::MateScore && in_check);
 
     if (search::razoring<Us>(*this, depth, alpha, is_pv, in_check, ply))
-        return qsearch<Us>(alpha, beta, ply);
+    {
+        if (!engine_constants::search::razoring2::Verify)
+            return qsearch<Us>(alpha, beta, ply);
+        // Stockfish : on ne coupe que si la quiescence confirme l'echec bas.
+        const int v = qsearch<Us>(alpha - 1, alpha, ply);
+        if (v < alpha)
+            return v;
+    }
 
     Move tt_move = 0;
     {
@@ -472,7 +520,7 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
                     lmr_adj = -1;
             }
         }
-        if (!nmp_skip && search::nmp<Us>(*this, depth, ply, allow_null, in_check, is_mate_node, alpha, beta, return_score))
+        if (!nmp_skip && search::nmp<Us>(*this, depth, ply, allow_null, in_check, is_mate_node, alpha, beta, return_score, cut_node))
             return return_score;
     }
 
@@ -481,7 +529,16 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
     // reduit ensuite ce qui reste a explorer.
     search::internal_iterative_reduction(tt_move, all_node, depth);
 
-    const bool futil_pruning = search::should_futility_pruning<Us>(*this, depth, ply, in_check, is_pv, is_mate_node, alpha);
+    const bool futil_pruning = !engine_constants::search::move_pruning::Enable &&
+                               search::should_futility_pruning<Us>(*this, depth, ply, in_check, is_pv, is_mate_node, alpha);
+    // Materiel hors pions du camp au trait (elagage par coup : pas en finale de pions).
+    const bool has_non_pawn = (board.get_occupancy<Us>() & ~board.template get_piece_bitboard<Us, PAWN>() &
+                               ~board.template get_piece_bitboard<Us, KING>()) != 0;
+    // Coups deja essayes a ce noeud (malus d'historique a la coupure).
+    Move quiets_tried[64];
+    int n_quiets = 0;
+    Move caps_tried[32];
+    int n_caps = 0;
 
     // Calcule APRES razoring/RFP/futility, qui sont les mecanismes capables
     // de remplir static_eval_stack[ply] : le lire avant reviendrait a lire
@@ -514,7 +571,10 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
             continue;
 
         shared_tt.prefetch(board.get_hash_after(m));
-        bool is_singular = search::is_singular_search<Us>(*this, tt_move, depth, ply, in_check, cut_node, excluded_move, m);
+        int multicut_score;
+        const int se_ext = search::singular_extension<Us>(*this, tt_move, depth, ply, in_check, cut_node, is_pv, excluded_move, m, beta, multicut_score);
+        if (multicut_score != search::kNoMulticut)
+            return multicut_score;
 
         int score;
         const bool is_tactical = list.current_is_tactical;
@@ -528,6 +588,29 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
         }
         if (search::should_see_pruning<Us>(*this, in_check, is_pv, depth, moves_searched, tt_move, m))
             continue;
+
+        // Elagage coup par coup des coups calmes (Stockfish, etape 14), sur une
+        // profondeur estimee apres reduction (lmr_depth).
+        if (engine_constants::search::move_pruning::Enable && ply > 0 && moves_searched >= 1 && has_non_pawn &&
+            best_score > -engine_constants::eval::MateScore + engine_constants::search::MaxDepth &&
+            !is_tactical && !board.template gives_check<Us>(m))
+        {
+            namespace mp = engine_constants::search::move_pruning;
+            const int cont = cont_stat(Us, m, prev_m, prev_prev_m);
+            if (depth <= mp::HistPruneMaxDepth && cont < -mp::HistPruneMul * depth)
+                continue;
+            const int r_est = static_cast<int>(lmr_table[std::min(depth, 63)][std::min(moves_searched + 1, 63)]);
+            const int lmr_depth = std::max(depth - 1 - r_est, 0);
+            if (!in_check && lmr_depth < mp::FutMaxLmrDepth)
+            {
+                const int se = search::node_static_eval<Us>(*this, ply);
+                const int stat = quiet_stat(Us, m, prev_m, prev_prev_m);
+                if (se + mp::FutBase + mp::FutMul * lmr_depth + stat / mp::FutHistDiv <= alpha)
+                    continue;
+            }
+            if (see<Us>(m.get_to_sq(), NO_PIECE, m.get_from_piece(), m.get_from_sq()) < -mp::SeeQuietMul * lmr_depth * lmr_depth)
+                continue;
+        }
 
         ++moves_searched;
         const long long root_nodes_before = nodes_total;
@@ -544,14 +627,53 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
         const bool can_extend = ply < 2 * root_depth;
         if (engine_constants::search::CheckExtension && gives_check && depth >= 2 && can_extend)
             extension = 1;
-        if (is_singular && can_extend)
-            extension = 1;
+        if (se_ext > 0 && can_extend)
+            extension = se_ext;
+        else if (se_ext < 0)
+            extension = se_ext;
         int new_depth = depth - 1 + extension;
 
         if (ply + new_depth >= engine_constants::search::MaxDepth)
             new_depth = engine_constants::search::MaxDepth - ply;
 
-        if (!search::late_move_reduction_search<Us>(*this, depth, ply, in_check, is_tactical, moves_searched, extension, cut_node, improving, tt_move, alpha, score, lmr_adj))
+        if (is_tactical ? n_caps < 32 : n_quiets < 64)
+        {
+            if (!is_tactical)
+                quiets_tried[n_quiets++] = m;
+            else if (m.is_capture())
+                caps_tried[n_caps++] = m;
+        }
+
+        bool did_lmr;
+        if (engine_constants::search::lmr2::Enable)
+        {
+            namespace l2 = engine_constants::search::lmr2;
+            did_lmr = depth >= engine_constants::search::late_move_reduction::MinDepth && moves_searched >= l2::MinMoves;
+            if (did_lmr)
+            {
+                // Reduction en 1/1024 de ply (Stockfish, etape 17).
+                int r = static_cast<int>(lmr_table[std::min(depth, 63)][std::min(moves_searched, 63)] * 1024);
+                r += cut_node * l2::Cut + !improving * l2::NotImproving + (tt_move == 0) * l2::NoTT;
+                r -= is_pv * l2::Pv + is_tactical * l2::Capture;
+                const int stat = is_tactical ? (m.is_capture() ? 2 * capt_hist(Us, m) : 0)
+                                             : quiet_stat(Us, m, prev_m, prev_prev_m);
+                r -= stat * 1024 / l2::HistDiv;
+                r += lmr_adj * 1024;
+                const int d = std::clamp(new_depth - r / 1024, 1, new_depth + 1);
+                score = -negamax<!Us>(d, -alpha - 1, -alpha, ply + 1, true, true);
+                if (score > alpha && d < new_depth)
+                {
+                    // Re-recherche plus ou moins profonde selon l'ecart au meilleur score.
+                    new_depth += (score > best_score + l2::DeeperMargin + 2 * new_depth) - (score < best_score + l2::ShallowerMargin);
+                    if (new_depth > d)
+                        score = -negamax<!Us>(new_depth, -alpha - 1, -alpha, ply + 1, true, !cut_node);
+                }
+            }
+        }
+        else
+            did_lmr = search::late_move_reduction_search<Us>(*this, depth, ply, in_check, is_tactical, moves_searched, extension, cut_node, improving, tt_move, alpha, score, lmr_adj);
+
+        if (!did_lmr)
         {
             if (moves_searched > 1) // Null Window Search pour PVS
             {
@@ -585,6 +707,7 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
                 std::abs(score) < engine_constants::eval::SyzygyScore - 1000)
                 update_correction<Us>(score - static_eval_stack[ply], depth);
 
+            const int bonus = hist_bonus(depth);
             if (!is_tactical)
             {
                 // Contre-coup : la mise a jour avait disparu dans 60eb372 (V 4.0.1),
@@ -592,46 +715,33 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
                 if (prev_m != 0)
                     counter_moves[Us][prev_m.get_from_piece()][prev_m.get_to_sq()] = m;
 
-                // MALUS : On punit tous les coups calmes testés AVANT et qui ont échoué
-                if (list.stage == PickerStages::QUIETS)
+                // Bonus au coup qui coupe, malus a tous les coups calmes essayes
+                // avant lui (toutes etapes : killers et contre-coup compris).
+                auto upd = [&](const Move &q, int b)
                 {
-                    int bonus = depth * depth;
-
-                    // On récompense le coup gagnant
-                    update_hist(history_moves[Us][m.get_from_sq()][m.get_to_sq()], bonus);
-
-                    // Update continuation history
+                    update_hist(history_moves[Us][q.get_from_sq()][q.get_to_sq()], b);
                     if (prev_m != 0)
-                    {
-                        const int prev_piece = prev_m.get_from_piece();
-                        const int prev_to = prev_m.get_to_sq();
-                        const int m_to = m.get_to_sq();
-                        update_hist(continuation_hist_1[Us][prev_piece][prev_to][m_to], bonus);
-                    }
+                        update_hist(ch1(Us, prev_m, q), b);
                     if (prev_prev_m != 0)
-                    {
-                        const int prev_prev_piece = prev_prev_m.get_from_piece();
-                        const int prev_prev_to = prev_prev_m.get_to_sq();
-                        const int m_to = m.get_to_sq();
-                        update_hist(continuation_hist_2[Us][prev_prev_piece][prev_prev_to][m_to], bonus);
-                    }
+                        update_hist(ch2(Us, prev_prev_m, q), b);
+                };
+                upd(m, bonus);
+                for (int j = 0; j < n_quiets; ++j)
+                    if (quiets_tried[j] != m)
+                        upd(quiets_tried[j], -bonus);
 
-                    for (int j = 0; j < list.index - 1; ++j)
-                    {
-                        Move failed_move = list.list.moves[j];
-                        // On ne punit que les coups calmes (pas les captures/promotions)
-
-                        update_hist(history_moves[Us][failed_move.get_from_sq()][failed_move.get_to_sq()], -bonus);
-                    }
-                }
-
-                // 4. Update Killer Moves
                 if (m.get_value() != killer_moves[ply][0].get_value())
                 {
                     killer_moves[ply][1] = killer_moves[ply][0];
                     killer_moves[ply][0] = m;
                 }
             }
+            else if (m.is_capture())
+                update_hist(capt_hist(Us, m), bonus);
+            // Malus aux captures essayees avant la coupure, quel que soit le coup qui coupe.
+            for (int j = 0; j < n_caps; ++j)
+                if (caps_tried[j] != m)
+                    update_hist(capt_hist(Us, caps_tried[j]), -bonus);
             return score;
         }
 
