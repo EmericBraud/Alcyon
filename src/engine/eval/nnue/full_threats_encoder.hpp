@@ -281,6 +281,13 @@ namespace nnue::threats
         const int base = t.pair_base[ap][dp];
         if (base < 0)
             return -1;
+        // Pion bloque (meme colonne) : l'entraineur (nnue-pytorch 4289208,
+        // training_data_loader.cpp) et Stockfish ne declarent cette menace que si
+        // le bloqueur est un pion. Bloque par un cavalier ou une tour, la feature
+        // n'a jamais ete entrainee (poids d'initialisation) : on l'ignore. Le
+        // test est ici pour couvrir tous les chemins (complet, incremental, deltas).
+        if (attkr_type == PAWN && attkd_type != PAWN && ((from ^ to) & 7) == 0)
+            return -1;
         if (attkr_type == attkd_type && (enemy || attkr_type != PAWN) && from < to)
             return -1;
         return base + t.table[ap][from] + t.rank[ap][from][to];

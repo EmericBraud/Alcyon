@@ -299,8 +299,13 @@ private:
         for (int i = 0; i < N; ++i)
         {
             const std::int32_t x = raw[i] >> WeightScaleBits;
-            const std::int32_t sqr = (x * x) >> 7;
-            out[i] = static_cast<std::uint8_t>(std::clamp(sqr, 0, 127));
+            // Carre de la valeur brute PUIS decalage (comme l'entraineur, qui
+            // eleve au carre la sortie en pleine precision, et comme Stockfish) :
+            // tronquer x avant de l'elever au carre sous-estimait le carre.
+            // raw^2 peut depasser 2^31 : calcul en 64 bits.
+            const std::int64_t r = raw[i];
+            const std::int64_t sqr = std::min<std::int64_t>((r * r) >> (2 * WeightScaleBits + 7), 127);
+            out[i] = static_cast<std::uint8_t>(sqr);
             out[N + i] = static_cast<std::uint8_t>(std::clamp(x, 0, 127));
         }
     }
