@@ -183,3 +183,30 @@ Stockfish 8 is rated **~3359 Elo** on the [CCRL 40/15 list](https://ccrl.chessdo
 - 428 games still leaves a wide confidence interval (±19.6 Elo from sampling alone)
 
 An actual CCRL-comparable number would require running on CCRL's reference hardware/time control (or submitting the engine to CCRL directly, which accepts community submissions) and a fully optimized reference build for every opponent.
+
+## v8 against Stockfish 13 and Stockfish 12
+
+From v8 the reference opponent is **Stockfish 13** with its original network
+(`nn-62ef826d1a6d`, built from tag `sf_13` with `ARCH=apple-silicon`), rated
+**3570** on the [CCRL 40/40 list](https://computerchess.org.uk/4040/). Stockfish 8
+had fallen too far behind to measure against, and the CCRL estimates chained from
+it proved too high.
+
+| Opponent | Version | Time control | Games | Alcyon score | Elo |
+|---|---|---|---|---|---|
+| Stockfish 13 | v8.0 (70af91f) | 10s+0.1s | 398 | 169.5 / 398 (42.6%) — 80W / 139L / 179D | **-51.9 ± 19.8** |
+| Stockfish 12 (3542) | tune at 86 % | 10s+0.1s | 304 | 157.5 / 304 (51.8%) — 83W / 72L / 149D | +12.6 ± 21.8 |
+| Stockfish 12 | tune at 32 % | 10s+0.1s | 242 | — | -1 ± 23 |
+| Stockfish 12 | tune at 8 % | 10s+0.1s | 198 | — | +5.3 ± 29.9 |
+
+Mac, concurrency 10, Hash 16, `UHO_4060_v2`. The Stockfish 13 run is an SPRT
+[0, 10] that rejected H1. Both opponents put v8 at roughly **3520-3555 CCRL**;
+the Stockfish 13 figure is the more reliable, being the larger sample against the
+closer opponent. At 10s+0.1s Stockfish 13 is about 60 Elo above Stockfish 12,
+more than the 28 points between them on CCRL 40/40.
+
+The search gap that remains: the same Alcyon against Stockfish (commit 4d75fd4f)
+running Alcyon's own v7 network measured -258.7 ± 10.2 before the tune and
+-227.7 ± 21.9 with the values at 36 % of it. Evaluation is identical in that
+match, so the gap is search and speed (Stockfish is about 25 % faster in nodes
+per second).

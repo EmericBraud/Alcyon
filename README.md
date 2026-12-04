@@ -8,7 +8,7 @@ High-Performance Chess Engine in C++
 
 <sub>Formerly known as Chess26.</sub>
 
-![Version](https://img.shields.io/badge/version-v6.2-blue)
+![Version](https://img.shields.io/badge/version-v8.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Language](https://img.shields.io/badge/language-C%2B%2B23-blue)
 
@@ -34,21 +34,39 @@ didn't work.
 - **Endgame:** Syzygy tablebase probing via [Fathom](https://github.com/jdart1/Fathom)
 ## 📊 Playing Strength
 
-Self-play match vs. **Stockfish 8** (single-threaded, 64MB hash, no pondering,
-`UHO_4060_v2` opening book, [fastchess](https://github.com/Disservin/fastchess)):
+Matches against **Stockfish 8** (up to v7) and **Stockfish 13** (from v8)
+(single-threaded, no pondering, `UHO_4060_v2` opening book,
+[fastchess](https://github.com/Disservin/fastchess)):
 
-| Version | Time control | Games | LOS (vs SF8) † | Elo (vs SF8) | Estimated CCRL * |
-|---|---|---|---|---|---|
-| v5.0 | 60s+0.2s | 300 | <0.01% | **-169 ± 29** | ~3190 |
-| v5.1 | 60s+0.2s | 178 | <0.01% | **-124 ± 41** | ~3235 |
-| v5.3 | 60s+0.2s | 126 | 3.2% | **-61 ± 34** | ~3298 |
-| v5.4 | 60s+0.2s | 982 | 1.4% | **-27.3 ± 15.8** | ~3332 |
-| v5.5 | 60s+0.2s | 1224 | 41.1% | -2.6 ± 13.9 | ~3356 |
-| v6.0 | 60s+0.2s | 820 | 97.7% | +27.2 ± 15.9 | ~3386 |
-| v6.1 | 60s+0.2s | 428 | **99.1%** | **+44.1 ± 19.6** | **~3403** |
-| v6.2 | 60s+0.2s | 434 (partial) | **99.8%** | **+52.4 ± 21.7** | **~3411** |
-| **v6.2 + v7.nnue** ‡ | 60s+0.2s | 400 | **>99.99%** | **+134.0 ± 24.2** | **~3493** |
-| **v7** § | 60s+0.2s | 240 (partial) | **>99.99%** | **+150.7 ± 31.0** | **~3510** |
+| Version | Time control | Games | LOS † | Elo (vs SF8) | Elo (vs SF13) | Estimated CCRL * |
+|---|---|---|---|---|---|---|
+| v5.0 | 60s+0.2s | 300 | <0.01% | **-169 ± 29** | — | ~3130 |
+| v5.1 | 60s+0.2s | 178 | <0.01% | **-124 ± 41** | — | ~3175 |
+| v5.3 | 60s+0.2s | 126 | 3.2% | **-61 ± 34** | — | ~3238 |
+| v5.4 | 60s+0.2s | 982 | 1.4% | **-27.3 ± 15.8** | — | ~3272 |
+| v5.5 | 60s+0.2s | 1224 | 41.1% | -2.6 ± 13.9 | — | ~3296 |
+| v6.0 | 60s+0.2s | 820 | 97.7% | +27.2 ± 15.9 | — | ~3326 |
+| v6.1 | 60s+0.2s | 428 | **99.1%** | **+44.1 ± 19.6** | — | **~3343** |
+| v6.2 | 60s+0.2s | 434 (partial) | **99.8%** | **+52.4 ± 21.7** | — | **~3351** |
+| **v6.2 + v7.nnue** ‡ | 60s+0.2s | 400 | **>99.99%** | **+134.0 ± 24.2** | — | **~3433** |
+| **v7** § | 60s+0.2s | 240 (partial) | **>99.99%** | **+150.7 ± 31.0** | — | **~3450** |
+| **v8** ◊ | 10s+0.1s | 398 | 0.24% | — | **-51.9 ± 19.8** | **~3520** |
+
+**v8** replaces most of the search with Stockfish's own mechanisms (4D
+history with capture history, LMR in 1/1024 units from the second move, per-move
+pruning, double/negative singular extensions and multicut, verified razoring,
+eval-gated null move), then tunes 32 of their constants with SPSA on OpenBench
+(144,810 games at 10s+0.1s). Before tuning it was already +49.4 ± 13.7 over v7.1;
+the tuned values reached +87.8 ± 24.9 over v7.1 in self-play early in the run.
+v7.1 itself only makes the NNUE inference match the trainer exactly (Elo-neutral).
+Against Stockfish 12 (CCRL 3542) v8 scores +12.6 ± 21.8 (304 games, values at
+86 % of the tune), consistent with the Stockfish 13 row.
+
+◊ Measured on the Mac at 10s+0.1s, concurrency 10, against Stockfish 13 with its
+original network (`nn-62ef826d1a6d`, [CCRL 40/40](https://computerchess.org.uk/4040/)
+rating **3570**): 80 wins, 139 losses, 179 draws, SPRT [0, 10] rejected. Its CCRL
+estimate is 3570 − 52 ≈ **3520**, read directly from a CCRL-rated opponent close
+in strength, which makes it the most reliable figure in the table.
 
 v6.0 was the first version **ahead of Stockfish 8** at this time control; v6.1
 adds a learned time manager; v6.2 makes the network ~44% faster with an
@@ -79,20 +97,25 @@ about +139. Read it as "at least as strong as v6.2 + v7.nnue", not as a precise
 measure of the speed gain.
 
 † LOS — likelihood of superiority — is the probability that Alcyon is the
-stronger engine, from the decisive games only: `Φ((W−L)/√(2(W+L)))`. It answers
+stronger engine (against SF8 up to v7, against SF13 for v8), from the decisive games only: `Φ((W−L)/√(2(W+L)))`. It answers
 "could this gap be luck?" where the Elo column answers "how big is it?". At 41%
 v5.5 is statistically indistinguishable from Stockfish 8; below 5% the gap is
 real.
 
-\* The CCRL column offsets Stockfish 8's
+\* Up to v7, the CCRL column offset Stockfish 8's
 [CCRL 40/15](https://ccrl.chessdom.com/ccrl/4040/rating_list_all.html) rating of
-~3359 by the measured gap. It is **not a CCRL rating**: CCRL runs a longer time
+~3359 by the measured gap. That chain turned out to overstate the engine: v8 is
+roughly +70 to +90 Elo over v7 in self-play, yet measures ~3520 directly against
+Stockfish 13, where the old scale predicted ~3590 or more. The rows up to v7 are
+therefore **shifted down by 60 Elo** (an estimate, uncertain by ±30) so that the
+column reads on one scale; their Elo columns are unchanged. It is **not a CCRL rating**: CCRL runs a longer time
 control on different hardware, and the number inherits every caveat of the match
 it comes from. Two of those caveats both point the same way — the reference
 Stockfish 8 is built `ARCH=general-64`, without popcnt or prefetch, and the
 matches run at concurrency 32, which costs Alcyon more speed than Stockfish (a
-111 MB network against a few-kilobyte evaluation). So if anything these figures
-understate the engine.
+111 MB network against a few-kilobyte evaluation). Those biases were expected to
+understate the engine; the v8 measurement against Stockfish 13 shows the net
+effect went the other way.
 
 **[docs/strength-measurements.md](docs/strength-measurements.md)** records every
 match in full — what each version changed, the self-play SPRTs behind it, and the
