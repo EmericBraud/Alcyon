@@ -40,16 +40,16 @@ Matches against **Stockfish 8** (up to v7) and **Stockfish 13** (from v8)
 
 | Version | Time control | Games | LOS † | Elo (vs SF8) | Elo (vs SF13) | Estimated CCRL * |
 |---|---|---|---|---|---|---|
-| v5.0 | 60s+0.2s | 300 | <0.01% | **-169 ± 29** | — | ~3130 |
-| v5.1 | 60s+0.2s | 178 | <0.01% | **-124 ± 41** | — | ~3175 |
-| v5.3 | 60s+0.2s | 126 | 3.2% | **-61 ± 34** | — | ~3238 |
-| v5.4 | 60s+0.2s | 982 | 1.4% | **-27.3 ± 15.8** | — | ~3272 |
-| v5.5 | 60s+0.2s | 1224 | 41.1% | -2.6 ± 13.9 | — | ~3296 |
-| v6.0 | 60s+0.2s | 820 | 97.7% | +27.2 ± 15.9 | — | ~3326 |
-| v6.1 | 60s+0.2s | 428 | **99.1%** | **+44.1 ± 19.6** | — | **~3343** |
-| v6.2 | 60s+0.2s | 434 (partial) | **99.8%** | **+52.4 ± 21.7** | — | **~3351** |
-| **v6.2 + v7.nnue** ‡ | 60s+0.2s | 400 | **>99.99%** | **+134.0 ± 24.2** | — | **~3433** |
-| **v7** § | 60s+0.2s | 240 (partial) | **>99.99%** | **+150.7 ± 31.0** | — | **~3450** |
+| v5.0 | 60s+0.2s | 300 | <0.01% | **-169 ± 29** | — | ~3258 |
+| v5.1 | 60s+0.2s | 178 | <0.01% | **-124 ± 41** | — | ~3285 |
+| v5.3 | 60s+0.2s | 126 | 3.2% | **-61 ± 34** | — | ~3322 |
+| v5.4 | 60s+0.2s | 982 | 1.4% | **-27.3 ± 15.8** | — | ~3343 |
+| v5.5 | 60s+0.2s | 1224 | 41.1% | -2.6 ± 13.9 | — | ~3357 |
+| v6.0 | 60s+0.2s | 820 | 97.7% | +27.2 ± 15.9 | — | ~3375 |
+| v6.1 | 60s+0.2s | 428 | **99.1%** | **+44.1 ± 19.6** | — | **~3385** |
+| v6.2 | 60s+0.2s | 434 (partial) | **99.8%** | **+52.4 ± 21.7** | — | **~3390** |
+| **v6.2 + v7.nnue** ‡ | 60s+0.2s | 400 | **>99.99%** | **+134.0 ± 24.2** | — | **~3439** |
+| **v7** § | 60s+0.2s | 240 (partial) | **>99.99%** | **+150.7 ± 31.0** | — | **~3449** |
 | **v8** ◊ | 10s+0.1s | 398 | 0.24% | — | **-51.9 ± 19.8** | **~3520** |
 
 **v8** replaces most of the search with Stockfish's own mechanisms (4D
@@ -104,18 +104,20 @@ real.
 
 \* Up to v7, the CCRL column offset Stockfish 8's
 [CCRL 40/15](https://ccrl.chessdom.com/ccrl/4040/rating_list_all.html) rating of
-~3359 by the measured gap. That chain turned out to overstate the engine: v8 is
-roughly +70 to +90 Elo over v7 in self-play, yet measures ~3520 directly against
-Stockfish 13, where the old scale predicted ~3590 or more. The rows up to v7 are
-therefore **shifted down by 60 Elo** (an estimate, uncertain by ±30) so that the
-column reads on one scale; their Elo columns are unchanged. It is **not a CCRL rating**: CCRL runs a longer time
+~3359 by the measured gap. Stockfish 8 stays the anchor, but the full gaps overstate
+the spread: v8 is roughly +70 to +90 Elo over v7 in self-play, yet measures ~3520
+directly against Stockfish 13, where the full SF8 gap predicted ~3590 or more.
+Rows up to v7 therefore use **60 % of the measured gap** (3359 + 0.6 × Elo): the
+order and the side of Stockfish 8 each version sits on are unchanged, only the
+extremes are pulled in. The factor is an estimate fitted on one link of the chain;
+the Elo columns are the raw measurements. It is **not a CCRL rating**: CCRL runs a longer time
 control on different hardware, and the number inherits every caveat of the match
 it comes from. Two of those caveats both point the same way — the reference
 Stockfish 8 is built `ARCH=general-64`, without popcnt or prefetch, and the
 matches run at concurrency 32, which costs Alcyon more speed than Stockfish (a
 111 MB network against a few-kilobyte evaluation). Those biases were expected to
-understate the engine; the v8 measurement against Stockfish 13 shows the net
-effect went the other way.
+understate the engine; the v8 measurement against Stockfish 13 suggests the
+large gaps were overstated instead.
 
 **[docs/strength-measurements.md](docs/strength-measurements.md)** records every
 match in full — what each version changed, the self-play SPRTs behind it, and the

@@ -189,8 +189,8 @@ An actual CCRL-comparable number would require running on CCRL's reference hardw
 From v8 the reference opponent is **Stockfish 13** with its original network
 (`nn-62ef826d1a6d`, built from tag `sf_13` with `ARCH=apple-silicon`), rated
 **3570** on the [CCRL 40/40 list](https://computerchess.org.uk/4040/). Stockfish 8
-had fallen too far behind to measure against, and the CCRL estimates chained from
-it proved too high.
+had fallen too far behind to measure against, and the full gaps measured against
+it overstated the spread of the CCRL estimates.
 
 | Opponent | Version | Time control | Games | Alcyon score | Elo |
 |---|---|---|---|---|---|
