@@ -20,6 +20,11 @@ enum TTFlag : std::uint8_t
     TT_BETA = 2
 };
 
+// Octet de drapeau d'une entree : bits 0-1 borne, bit 2 ttPv (la position est
+// ou a ete sur la PV, Stockfish), bits 3-7 age (pas de 8, 32 generations).
+constexpr std::uint8_t kTTPvBit = 0x04;
+constexpr std::uint8_t kTTAgeMask = 0xF8;
+
 struct TTEntry
 {
     // key : 48 bits de cle (verification) | 16 bits hauts = eval statique
@@ -125,7 +130,7 @@ public:
         }
     }
 
-    void next_generation() { current_age = (current_age + 4) & 0xFC; }
+    void next_generation() { current_age = (current_age + 8) & kTTAgeMask; }
 
     void store(uint64_t key, int depth, int ply, int score, std::uint8_t flag, Move move, int16_t eval = TTEntry::kNoEval)
     {
@@ -146,7 +151,7 @@ public:
                 std::uint8_t f_prev;
                 if (bucket.entries[i].load(key, m_prev, s_prev, d_prev, f_prev))
                 {
-                    bool old_gen = ((f_prev ^ current_age) & 0xFC) != 0;
+                    bool old_gen = ((f_prev ^ current_age) & kTTAgeMask) != 0;
                     bool new_is_mate = abs(score) > engine_constants::eval::MateScore - 256;
                     bool old_is_mate = abs(s_prev) > engine_constants::eval::MateScore - 256;
 
@@ -178,7 +183,7 @@ public:
             std::uint8_t d_old = (std::uint8_t)((d_pack >> 48) & 0xFF);
             std::uint8_t f_old = (std::uint8_t)((d_pack >> 56) & 0xFF);
 
-            int priority = d_old + (((f_old ^ current_age) & 0xFC) ? 0 : 100);
+            int priority = d_old + (((f_old ^ current_age) & kTTAgeMask) ? 0 : 100);
             if (priority < min_priority)
             {
                 min_priority = priority;
@@ -279,6 +284,22 @@ public:
         // only place where the absence of any search result makes a
         // static GPU score the best available answer. See
         // docs/gpu-async-eval/consultative-eval-measurements.md.
+        return false;
+    }
+
+    // Bit ttPv de l'entree pour cette cle (false si absente).
+    bool probe_pv(uint64_t key) const
+    {
+        const TTBucket &bucket = table[key & index_mask];
+        for (int i = 0; i < 4; ++i)
+        {
+            Move m;
+            int16_t s;
+            std::uint8_t d;
+            std::uint8_t f;
+            if (bucket.entries[i].load(key, m, s, d, f))
+                return (f & kTTPvBit) != 0;
+        }
         return false;
     }
 

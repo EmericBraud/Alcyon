@@ -191,6 +191,11 @@ int SearchWorker::negamax_with_aspiration(int depth, int last_score)
         delta = engine_constants::search::aspiration::HighDelta;
     else if (depth >= engine_constants::search::aspiration::MidDepth)
         delta = engine_constants::search::aspiration::MidDelta;
+    namespace sf14 = engine_constants::search::sf14;
+    // SF14 : fenetre de depart qui s'elargit avec l'ampleur du score.
+    if (sf14::AspSf)
+        delta = sf14::AspBase + last_score * last_score / std::max(1, sf14::AspDiv);
+    failed_high_cnt = 0;
     int alpha = -engine_constants::eval::Inf;
     int beta = engine_constants::eval::Inf;
 
@@ -206,7 +211,10 @@ int SearchWorker::negamax_with_aspiration(int depth, int last_score)
     while (true)
     {
         ++iterations;
-        int score = negamax(depth, alpha, beta, 0);
+        // SF14 : chaque fail-high relance la recherche un ply moins profond
+        // (le coup qui monte est probablement bon, inutile de tout re-prouver).
+        const int search_depth = sf14::FailedHighCnt ? std::max(1, depth - failed_high_cnt) : depth;
+        int score = negamax(search_depth, alpha, beta, 0);
 
         if (abs(score) >= engine_constants::eval::MateScore - depth)
         {
@@ -263,6 +271,28 @@ int SearchWorker::negamax_with_aspiration(int depth, int last_score)
             return last_score;
         }
 
+        if (sf14::AspSf)
+        {
+            if (score <= alpha)
+            {
+                beta = (alpha + beta) / 2;
+                alpha = std::max(-engine_constants::eval::Inf, score - delta);
+                failed_high_cnt = 0;
+            }
+            else
+            {
+                beta = std::min(engine_constants::eval::Inf, score + delta);
+                ++failed_high_cnt;
+            }
+            delta += delta / 4 + sf14::AspGrowAdd;
+            if (delta > engine_constants::search::aspiration::WidenMaxDelta)
+            {
+                alpha = -engine_constants::eval::Inf;
+                beta = engine_constants::eval::Inf;
+            }
+            continue;
+        }
+
         // Ajustement delta intelligent
         if (score <= alpha)
         {
@@ -277,6 +307,7 @@ int SearchWorker::negamax_with_aspiration(int depth, int last_score)
             // Fail-high
             delta = std::max(delta * 2, engine_constants::search::aspiration::WidenMinDelta);
             beta = std::min(engine_constants::eval::Inf, beta + delta);
+            ++failed_high_cnt;
             if (thread_id == 0)
                 logs::debug << "info string fail high" << std::endl;
         }

@@ -190,11 +190,17 @@ namespace search
     // peut prouver une coupure que si la position est deja au-dessus de beta ;
     // sinon le null move echoue presque toujours et ses noeuds sont perdus.
     template <Color Us>
-    inline bool nmp_eval_ok(SearchWorker &worker, int depth, int ply, bool cut_node, int beta);
+    inline bool nmp_eval_ok(SearchWorker &worker, int depth, int ply, bool cut_node, int beta, bool tt_pv);
 
     template <Color Us>
-    inline bool nmp(SearchWorker &worker, int depth, int ply, bool allow_null, bool in_check, bool is_mate_node, int alpha, int beta, int &return_score, bool cut_node)
+    inline bool nmp(SearchWorker &worker, int depth, int ply, bool allow_null, bool in_check, bool is_mate_node, int alpha, int beta, int &return_score, bool cut_node, bool tt_pv)
     {
+        namespace sf14 = engine_constants::search::sf14;
+        // SF14 : pas de null move si le coup qui a mene ici avait un bon
+        // historique (statScore du parent eleve) : il a probablement ete joue
+        // pour une raison, et passer son tour ne le refute pas.
+        if (sf14::NmpStat && ply > 0 && worker.stat_score_stack[ply - 1] >= sf14::NmpStatMax)
+            return false;
         namespace nmpc = engine_constants::search::null_move_pruning;
         // Garde zugzwang : sans piece autre que les pions, "passer son tour"
         // n'est pas une borne inferieure du vrai coup -- en finale de pions
@@ -204,7 +210,7 @@ namespace search
                              ~worker.get_board().template get_piece_bitboard<Us, PAWN>() &
                              ~worker.get_board().template get_piece_bitboard<Us, KING>();
         if (depth >= engine_constants::search::null_move_pruning::MinDepth && ply > 0 && allow_null && !in_check && !is_mate_node && beta < 9000 && alpha > -9000 && non_pawn != 0 &&
-            (!nmpc::EvalGate || nmp_eval_ok<Us>(worker, depth, ply, cut_node, beta)))
+            (!nmpc::EvalGate || nmp_eval_ok<Us>(worker, depth, ply, cut_node, beta, tt_pv)))
         {
             int stored_ep;
             worker.get_tt().prefetch(worker.get_board().get_hash());
@@ -225,7 +231,7 @@ namespace search
     }
 
     template <Color Us>
-    inline bool nmp_eval_ok(SearchWorker &worker, int depth, int ply, bool cut_node, int beta)
+    inline bool nmp_eval_ok(SearchWorker &worker, int depth, int ply, bool cut_node, int beta, bool tt_pv)
     {
         namespace nmpc = engine_constants::search::null_move_pruning;
         if (nmpc::CutNodeOnly && !cut_node)
@@ -233,7 +239,8 @@ namespace search
         // Eval statique (corrigee), memorisee : improving la relit ensuite.
         const int se = node_static_eval<Us>(worker, ply);
         const int improving = is_improving(worker, ply) ? 1 : 0;
-        return se >= beta - nmpc::EvalDepthFactor * depth - nmpc::EvalImproving * improving + nmpc::EvalMargin;
+        return se >= beta - nmpc::EvalDepthFactor * depth - nmpc::EvalImproving * improving + nmpc::EvalMargin +
+                        engine_constants::search::sf14::TtPvNmp * tt_pv;
     }
 
     template <Color Us>
@@ -452,6 +459,7 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
     // profondeur : l'eval memorisee appartient a une AUTRE position. On
     // invalide avant le premier mecanisme qui pourrait la lire.
     static_eval_stack[ply] = kEvalNone;
+    tt_pv_stack[ply + 1] = false;
 
     const bool is_pv = (beta - alpha > 1);
     // Classification de Knuth-Moore. Un noeud all doit epuiser tous ses coups
@@ -482,6 +490,13 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
             search::should_use_tt(tt_hit, ply, is_pv, flag, tt_score, beta))
             return tt_score;
     }
+    namespace sf14 = engine_constants::search::sf14;
+    // ttPv (Stockfish) : noeud PV, ou position deja passee par la PV. Garde sa
+    // valeur pendant la recherche d'exclusion de l'extension singuliere.
+    bool tt_pv = excluded_move != 0 ? tt_pv_stack[ply]
+                                    : (is_pv || (sf14::TtPv && shared_tt.probe_pv(board.get_hash())));
+    tt_pv_stack[ply] = tt_pv;
+    const bool tt_capture = tt_move != 0 && tt_move.is_capture();
 
     if (search::should_qsearch(depth, ply, in_check))
         return qsearch<Us>(alpha, beta, ply);
@@ -520,8 +535,54 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
                     lmr_adj = -1;
             }
         }
-        if (!nmp_skip && search::nmp<Us>(*this, depth, ply, allow_null, in_check, is_mate_node, alpha, beta, return_score, cut_node))
+        if (!nmp_skip && search::nmp<Us>(*this, depth, ply, allow_null, in_check, is_mate_node, alpha, beta, return_score, cut_node, tt_pv))
             return return_score;
+    }
+
+    const auto *history = board.get_history();
+    const Move prev_m = ply > 0 ? history->back().move : 0;
+
+    // ProbCut (Stockfish 14, etape 9) : si une bonne capture, deja au-dessus
+    // de beta en quiescence, le reste a profondeur reduite contre une borne
+    // relevee, le noeud coupe presque surement a pleine profondeur.
+    if (sf14::ProbCut && !is_pv && !in_check && ply > 0 && excluded_move == 0 && depth >= sf14::ProbCutMinDepth &&
+        std::abs(beta) < engine_constants::eval::MateScore - engine_constants::search::MaxDepth)
+    {
+        const int se = search::node_static_eval<Us>(*this, ply);
+        const int pc_beta = beta + sf14::ProbCutMargin - sf14::ProbCutImproving * search::is_improving(*this, ply);
+        // Une entree TT assez profonde qui reste sous pc_beta dit d'avance que ca echouera.
+        TTFlag tf = TT_EXACT;
+        int ts = 0, td = 0;
+        const bool tt_says_no = shared_tt.peek(board.get_hash(), ply, ts, td, tf) && td >= depth - 3 && ts < pc_beta;
+        if (!tt_says_no)
+        {
+            MovePicker pc(board, tt_capture ? tt_move : Move(0), ply, prev_m, thread_id);
+            int tried = 0;
+            while (tried < 2 + 2 * cut_node)
+            {
+                Move m = pc.pick_next<Us>(*this);
+                if (m == 0 || !pc.current_is_tactical)
+                    break;
+                if (!m.is_capture() ||
+                    see<Us>(m.get_to_sq(), static_cast<Piece>(m.get_to_piece()), static_cast<Piece>(m.get_from_piece()), m.get_from_sq()) < pc_beta - se ||
+                    !board.is_move_legal<Us>(m))
+                    continue;
+                ++tried;
+                stat_score_stack[ply] = 0;
+                board.play<Us>(m);
+                int v = -qsearch<!Us>(-pc_beta, -pc_beta + 1, ply + 1);
+                if (v >= pc_beta)
+                    v = -negamax<!Us>(depth - sf14::ProbCutReduce, -pc_beta, -pc_beta + 1, ply + 1, true, !cut_node);
+                board.unplay<Us>(m);
+                if (v >= pc_beta)
+                {
+                    if (!shared_stop.load(std::memory_order_relaxed))
+                        shared_tt.store(board.get_hash(), depth - 3, ply, v, TT_BETA | (tt_pv ? kTTPvBit : 0), m,
+                                        (engine_constants::search::TtEvalCache ? int16_t(raw_eval_stack[ply]) : TTEntry::kNoEval));
+                    return v;
+                }
+            }
+        }
     }
 
     // Place APRES le null move, comme Stockfish (son etape 11 suit l'etape
@@ -545,9 +606,9 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
     // kEvalNone et a retomber systematiquement sur le defaut "true".
     const bool improving = search::is_improving(*this, ply);
 
-    const auto *history = board.get_history();
-    const Move prev_m = ply > 0 ? history->back().move : 0;
     const Move prev_prev_m = (history->size() >= 2) ? (*history)[history->size() - 2].move : 0;
+    const Move prev4_m = nth_prev_move(4);
+    const Move prev6_m = nth_prev_move(6);
     MovePicker list(board, tt_move, ply, prev_m, thread_id);
 
     // 7. PVS Loop (Principal Variation Search)
@@ -614,6 +675,9 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
 
         ++moves_searched;
         const long long root_nodes_before = nodes_total;
+        // statScore du coup (Stockfish ss->statScore), relu par l'enfant pour son null move.
+        const int move_stat = is_tactical ? 0 : quiet_stat(Us, m, prev_m, prev_prev_m) + cont46(Us, m, prev4_m, Move(0));
+        stat_score_stack[ply] = move_stat;
 
         board.play<Us>(m);
 
@@ -655,9 +719,12 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
                 int r = static_cast<int>(lmr_table[std::min(depth, 63)][std::min(moves_searched, 63)] * 1024);
                 r += cut_node * l2::Cut + !improving * l2::NotImproving + (tt_move == 0) * l2::NoTT;
                 r -= is_pv * l2::Pv + is_tactical * l2::Capture;
-                const int stat = is_tactical ? (m.is_capture() ? 2 * capt_hist(Us, m) : 0)
-                                             : quiet_stat(Us, m, prev_m, prev_prev_m);
+                const int stat = is_tactical ? (m.is_capture() ? 2 * capt_hist(Us, m) : 0) : move_stat;
                 r -= stat * 1024 / l2::HistDiv;
+                // SF14 : moins de reduction si la position est passee par la PV,
+                // plus pour un coup calme quand le coup TT est une capture.
+                r -= tt_pv * sf14::TtPvLmr;
+                r += (!is_tactical && tt_capture) * sf14::TtCaptureLmr;
                 r += lmr_adj * 1024;
                 const int d = std::clamp(new_depth - r / 1024, 1, new_depth + 1);
                 score = -negamax<!Us>(d, -alpha - 1, -alpha, ply + 1, true, true);
@@ -700,7 +767,10 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
         {
             if (search::order_stats_enabled())
                 search::record_cutoff(moves_searched, is_tactical);
-            shared_tt.store(board.get_hash(), depth, ply, score, TT_BETA, m, (engine_constants::search::TtEvalCache && static_eval_stack[ply] != kEvalNone ? int16_t(raw_eval_stack[ply]) : TTEntry::kNoEval));
+            // Coupure trouvee : si l'enfant n'etait pas ttPv, la position quitte l'arbre PV (SF14).
+            if (depth > 3)
+                tt_pv = tt_pv && tt_pv_stack[ply + 1];
+            shared_tt.store(board.get_hash(), depth, ply, score, TT_BETA | (tt_pv ? kTTPvBit : 0), m, (engine_constants::search::TtEvalCache && static_eval_stack[ply] != kEvalNone ? int16_t(raw_eval_stack[ply]) : TTEntry::kNoEval));
             // Correction history : borne basse informative si elle depasse l'eval.
             if (engine_constants::search::CorrHist && !in_check && !is_tactical && excluded_move == 0 &&
                 static_eval_stack[ply] != kEvalNone && score > static_eval_stack[ply] &&
@@ -724,6 +794,13 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
                         update_hist(ch1(Us, prev_m, q), b);
                     if (prev_prev_m != 0)
                         update_hist(ch2(Us, prev_prev_m, q), b);
+                    if (sf14::ContHist46)
+                    {
+                        if (prev4_m != 0)
+                            update_hist(ch2(Us, prev4_m, q), b);
+                        if (prev6_m != 0)
+                            update_hist(ch2(Us, prev6_m, q), b);
+                    }
                 };
                 upd(m, bonus);
                 for (int j = 0; j < n_quiets; ++j)
@@ -773,13 +850,20 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
 
     // 9. Sauvegarde TT Finale
     TTFlag flag = (best_score <= alpha_orig) ? TT_ALPHA : TT_EXACT;
+    // SF14 : aucun coup ne passe alpha et le parent etait ttPv -> le coup du
+    // parent est sans doute bon, la position entre dans l'arbre PV ; sinon,
+    // une feuille dont l'enfant n'est pas ttPv en sort.
+    if (flag == TT_ALPHA)
+        tt_pv = tt_pv || (ply > 0 && tt_pv_stack[ply - 1] && depth > 3);
+    else if (depth > 3)
+        tt_pv = tt_pv && tt_pv_stack[ply + 1];
     // Correction history : borne haute informative si elle est sous l'eval, exacte toujours.
     if (engine_constants::search::CorrHist && !in_check && excluded_move == 0 && static_eval_stack[ply] != kEvalNone &&
         (best_move_this_node == 0 || !(best_move_this_node.is_capture() || best_move_this_node.is_promotion())) &&
         (flag == TT_EXACT || best_score < static_eval_stack[ply]) &&
         std::abs(best_score) < engine_constants::eval::SyzygyScore - 1000)
         update_correction<Us>(best_score - static_eval_stack[ply], depth);
-    shared_tt.store(board.get_hash(), depth, ply, best_score, flag, best_move_this_node, (engine_constants::search::TtEvalCache && static_eval_stack[ply] != kEvalNone ? int16_t(raw_eval_stack[ply]) : TTEntry::kNoEval));
+    shared_tt.store(board.get_hash(), depth, ply, best_score, flag | (tt_pv ? kTTPvBit : 0), best_move_this_node, (engine_constants::search::TtEvalCache && static_eval_stack[ply] != kEvalNone ? int16_t(raw_eval_stack[ply]) : TTEntry::kNoEval));
 
     return best_score;
 }

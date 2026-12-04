@@ -29,6 +29,8 @@ struct MovePicker
     int ply;
     Move prev_move;
     Move prev_prev_move;
+    Move prev4_move;
+    Move prev6_move;
     Move tt_move;
     int thread_id;
 
@@ -52,6 +54,8 @@ struct MovePicker
         const auto *history = board.get_history();
         if (history && history->size() >= 2)
             prev_prev_move = (*history)[history->size() - 2].move;
+        prev4_move = (history && history->size() >= 4) ? (*history)[history->size() - 4].move : Move(0);
+        prev6_move = (history && history->size() >= 6) ? (*history)[history->size() - 6].move : Move(0);
 
         if (tt_move != 0 && board.is_move_pseudo_legal(tt_move))
         {
@@ -202,7 +206,7 @@ struct MovePicker
                         noise = (hash & 0x7FF) - 1024;
                     }
                     int history_score = worker.history_moves[Us][m.get_from_sq()][m.get_to_sq()];
-                    history_score = worker.score_quiet_history(history_score, m, prev_move, prev_prev_move, Us);
+                    history_score = worker.score_quiet_history(history_score, m, prev_move, prev_prev_move, Us, prev4_move, prev6_move);
                     list.scores[i] = history_score + noise;
                     list.is_tactical[i] = false;
                     list[i++] = m;

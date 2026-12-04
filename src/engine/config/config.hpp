@@ -68,6 +68,40 @@ namespace engine_constants
         // correction bornee a +-CorrHistMax cp. Conservee avec PersistHistory.
         PARAM_SPECIFIER int CorrHist = 1;
         PARAM_SPECIFIER int CorrHistMax = 100;
+        // Mecanismes de Stockfish 14 (search.cpp du tag sf_14), valeurs de
+        // depart reprises de SF14 et ramenees a nos echelles ; a regler par SPSA.
+        namespace sf14
+        {
+            // ttPv : la position est ou a ete sur la PV (bit dans la TT).
+            // LMR : -TtPvLmr/1024 ply si ttPv ; NMP : marge + TtPvNmp si ttPv.
+            PARAM_SPECIFIER int TtPv = 1;
+            PARAM_SPECIFIER int TtPvLmr = 1024;
+            PARAM_SPECIFIER int TtPvNmp = 168;
+            // Historiques de suite aux plies 4 et 6 (meme table que le ply 2).
+            PARAM_SPECIFIER int ContHist46 = 1;
+            // ProbCut : captures dont la SEE passe probCutBeta - eval, quiescence
+            // puis recherche a depth - ProbCutReduce contre
+            // probCutBeta = beta + ProbCutMargin - ProbCutImproving * improving.
+            PARAM_SPECIFIER int ProbCut = 1;
+            PARAM_SPECIFIER int ProbCutMinDepth = 5;
+            PARAM_SPECIFIER int ProbCutReduce = 4;
+            PARAM_SPECIFIER int ProbCutMargin = 209;
+            PARAM_SPECIFIER int ProbCutImproving = 44;
+            // LMR : +TtCaptureLmr/1024 ply pour un coup calme si le coup TT est une capture.
+            PARAM_SPECIFIER int TtCaptureLmr = 1024;
+            // NMP seulement si le statScore du coup parent est < NmpStatMax
+            // (SF14 : 23767 a son echelle, HistMax 4096 ici contre ~14000).
+            PARAM_SPECIFIER int NmpStat = 1;
+            PARAM_SPECIFIER int NmpStatMax = 7000;
+            // Racine : apres un fail-high, re-recherche a depth - failedHighCnt ;
+            // fenetre de depart AspBase + score^2 / AspDiv, elargie de
+            // delta / 4 + AspGrowAdd, beta ramene au milieu sur un fail-low.
+            PARAM_SPECIFIER int FailedHighCnt = 1;
+            PARAM_SPECIFIER int AspSf = 1;
+            PARAM_SPECIFIER int AspBase = 17;
+            PARAM_SPECIFIER int AspDiv = 16384;
+            PARAM_SPECIFIER int AspGrowAdd = 5;
+        }
         namespace aspiration
         {
             PARAM_SPECIFIER int EnableDepth = 5;
@@ -258,7 +292,8 @@ namespace engine_constants
             // Chute du score depuis l'iteration precedente (cp, > 0 = baisse) :
             // facteur = 1 + ScoreSlope * chute / 10000, borne [ScoreMin, ScoreMax] %.
             // ScoreSlope = 0 desactive le signal.
-            PARAM_SPECIFIER int ScoreSlope = 0;
+            // SF14 fallingEval : active (50 = +0,5 % du temps par cp de chute).
+            PARAM_SPECIFIER int ScoreSlope = 50;
             PARAM_SPECIFIER int ScoreMin = 85;
             PARAM_SPECIFIER int ScoreMax = 150;
             // Facteur appris : (P(changement a l'iteration suivante) /
@@ -297,6 +332,40 @@ namespace engine_constants
         // correction bornee a +-CorrHistMax cp. Conservee avec PersistHistory.
         PARAM_SPECIFIER int CorrHist = 1;
         PARAM_SPECIFIER int CorrHistMax = 100;
+        // Mecanismes de Stockfish 14 (search.cpp du tag sf_14), valeurs de
+        // depart reprises de SF14 et ramenees a nos echelles ; a regler par SPSA.
+        namespace sf14
+        {
+            // ttPv : la position est ou a ete sur la PV (bit dans la TT).
+            // LMR : -TtPvLmr/1024 ply si ttPv ; NMP : marge + TtPvNmp si ttPv.
+            PARAM_SPECIFIER int TtPv = 1;
+            PARAM_SPECIFIER int TtPvLmr = 1024;
+            PARAM_SPECIFIER int TtPvNmp = 168;
+            // Historiques de suite aux plies 4 et 6 (meme table que le ply 2).
+            PARAM_SPECIFIER int ContHist46 = 1;
+            // ProbCut : captures dont la SEE passe probCutBeta - eval, quiescence
+            // puis recherche a depth - ProbCutReduce contre
+            // probCutBeta = beta + ProbCutMargin - ProbCutImproving * improving.
+            PARAM_SPECIFIER int ProbCut = 1;
+            PARAM_SPECIFIER int ProbCutMinDepth = 5;
+            PARAM_SPECIFIER int ProbCutReduce = 4;
+            PARAM_SPECIFIER int ProbCutMargin = 209;
+            PARAM_SPECIFIER int ProbCutImproving = 44;
+            // LMR : +TtCaptureLmr/1024 ply pour un coup calme si le coup TT est une capture.
+            PARAM_SPECIFIER int TtCaptureLmr = 1024;
+            // NMP seulement si le statScore du coup parent est < NmpStatMax
+            // (SF14 : 23767 a son echelle, HistMax 4096 ici contre ~14000).
+            PARAM_SPECIFIER int NmpStat = 1;
+            PARAM_SPECIFIER int NmpStatMax = 7000;
+            // Racine : apres un fail-high, re-recherche a depth - failedHighCnt ;
+            // fenetre de depart AspBase + score^2 / AspDiv, elargie de
+            // delta / 4 + AspGrowAdd, beta ramene au milieu sur un fail-low.
+            PARAM_SPECIFIER int FailedHighCnt = 1;
+            PARAM_SPECIFIER int AspSf = 1;
+            PARAM_SPECIFIER int AspBase = 17;
+            PARAM_SPECIFIER int AspDiv = 16384;
+            PARAM_SPECIFIER int AspGrowAdd = 5;
+        }
         namespace aspiration
         {
             PARAM_SPECIFIER int EnableDepth = 5;

@@ -155,6 +155,21 @@ struct SearchWorker
     {
         return (prev != 0 ? ch1(us, prev, m) : 0) + (prev_prev != 0 ? ch2(us, prev_prev, m) : 0);
     }
+    // Historiques de suite aux plies 4 et 6 (nos propres coups, comme au ply 2,
+    // d'ou la meme table ch2 -- Stockfish n'a qu'une table pour toutes les
+    // distances). Zero si ContHist46 est coupe.
+    int cont46(Color us, const Move &m, const Move &p4, const Move &p6) const
+    {
+        if (!engine_constants::search::sf14::ContHist46)
+            return 0;
+        return (p4 != 0 ? ch2(us, p4, m) : 0) + (p6 != 0 ? ch2(us, p6, m) : 0);
+    }
+    // Coup joue n plies avant le noeud courant (0 si l'historique est trop court).
+    Move nth_prev_move(int n) const
+    {
+        const auto *h = board.get_history();
+        return (h && static_cast<int>(h->size()) >= n) ? (*h)[h->size() - n].move : Move(0);
+    }
     // Bonus d'historique : lineaire en profondeur, plafonne (Stockfish).
     static int hist_bonus(int depth)
     {
@@ -206,6 +221,10 @@ struct SearchWorker
     int static_eval_stack[engine_constants::search::MaxDepth + 8];
     // Eval brute (avant correction) du meme noeud, pour la memoriser en TT.
     int raw_eval_stack[engine_constants::search::MaxDepth + 8];
+    // ttPv par ply (Stockfish ss->ttPv) et statScore du coup en cours de
+    // recherche a ce ply (ss->statScore), lu par l'enfant pour son null move.
+    bool tt_pv_stack[engine_constants::search::MaxDepth + 8];
+    int stat_score_stack[engine_constants::search::MaxDepth + 8];
 
     // Métriques locales
     long long local_nodes = 0;
@@ -313,7 +332,11 @@ struct SearchWorker
         std::memset(capture_hist, 0, sizeof(capture_hist));
         std::memset(corr_hist, 0, sizeof(corr_hist));
         for (int i = 0; i < engine_constants::search::MaxDepth + 8; ++i)
+        {
             static_eval_stack[i] = kEvalNone;
+            tt_pv_stack[i] = false;
+            stat_score_stack[i] = 0;
+        }
     }
 
     // Gravite : l'entree est attiree vers 0 proportionnellement a sa valeur,
@@ -332,12 +355,20 @@ struct SearchWorker
     template <Color Us>
     int score_move(const Move &move, const Move &tt_move, int ply, const Move &prev_move) const;
     int score_capture(const Move &move) const;
-    int score_quiet_history(int raw_score, const Move &move, const Move &prev_move, const Move &prev_prev_move, Color us) const;
+    int score_quiet_history(int raw_score, const Move &move, const Move &prev_move, const Move &prev_prev_move, Color us,
+                            const Move &p4 = Move(0), const Move &p6 = Move(0)) const;
+    // Bit ttPv a reporter dans une entree de quiescence : celui de l'entree deja
+    // presente (Stockfish : pvHit), pour ne pas l'effacer en la remplacant.
+    std::uint8_t qs_pv() const
+    {
+        return (engine_constants::search::sf14::TtPv && shared_tt.probe_pv(board.get_hash())) ? kTTPvBit : 0;
+    }
     template <Color Side>
     int see(int sq, Piece target, Piece attacker, int from_sq) const;
     std::string get_pv_line(int depth);
     std::string get_pv_line_with_root(Move root_move, int depth);
     int negamax_with_aspiration(int depth, int last_score);
+    int failed_high_cnt = 0;
 
     inline VBoard &get_board()
     {

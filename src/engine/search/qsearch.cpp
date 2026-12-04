@@ -101,7 +101,7 @@ int SearchWorker::qsearch(int alpha, int beta, int ply)
         if (score >= beta)
         {
             // Stockage avec normalisation du score de mat (via ply interne à store)
-            shared_tt.store(board.get_hash(), 0, ply, beta, TT_BETA, m, (engine_constants::search::TtEvalCache && !in_check ? int16_t(raw_eval_stack[ply]) : TTEntry::kNoEval));
+            shared_tt.store(board.get_hash(), 0, ply, beta, TT_BETA | qs_pv(), m, (engine_constants::search::TtEvalCache && !in_check ? int16_t(raw_eval_stack[ply]) : TTEntry::kNoEval));
             return beta;
         }
 
@@ -128,7 +128,7 @@ int SearchWorker::qsearch(int alpha, int beta, int ply)
 
     // 8. Sauvegarde TT finale
     flag = (best_score <= alpha_orig) ? TT_ALPHA : TT_EXACT;
-    shared_tt.store(board.get_hash(), 0, ply, best_score, flag, best_move, (engine_constants::search::TtEvalCache && !in_check ? int16_t(raw_eval_stack[ply]) : TTEntry::kNoEval));
+    shared_tt.store(board.get_hash(), 0, ply, best_score, flag | qs_pv(), best_move, (engine_constants::search::TtEvalCache && !in_check ? int16_t(raw_eval_stack[ply]) : TTEntry::kNoEval));
 
     return best_score;
 }
@@ -159,9 +159,10 @@ inline int SearchWorker::score_capture(const Move &move) const
     return score;
 }
 
-int SearchWorker::score_quiet_history(int raw_score, const Move &move, const Move &prev_move, const Move &prev_prev_move, Color us) const
+int SearchWorker::score_quiet_history(int raw_score, const Move &move, const Move &prev_move, const Move &prev_prev_move, Color us,
+                                      const Move &p4, const Move &p6) const
 {
-    int score = raw_score;
+    int score = raw_score + cont46(us, move, p4, p6) / 4;
 
     // Suites de coups : [coup precedent][coup courant], piece comprise.
     if (prev_move != 0)
