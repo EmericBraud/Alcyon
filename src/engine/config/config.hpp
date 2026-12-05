@@ -75,8 +75,8 @@ namespace engine_constants
             // ttPv : la position est ou a ete sur la PV (bit dans la TT).
             // LMR : -TtPvLmr/1024 ply si ttPv ; NMP : marge + TtPvNmp si ttPv.
             PARAM_SPECIFIER int TtPv = 1;
-            PARAM_SPECIFIER int TtPvLmr = 928;
-            PARAM_SPECIFIER int TtPvNmp = 139;
+            PARAM_SPECIFIER int TtPvLmr = 826;
+            PARAM_SPECIFIER int TtPvNmp = 138;
             // Historiques de suite aux plies 4 et 6 (meme table que le ply 2).
             PARAM_SPECIFIER int ContHist46 = 1;
             // ProbCut : captures dont la SEE passe probCutBeta - eval, quiescence
@@ -85,21 +85,21 @@ namespace engine_constants
             PARAM_SPECIFIER int ProbCut = 1;
             PARAM_SPECIFIER int ProbCutMinDepth = 5;
             PARAM_SPECIFIER int ProbCutReduce = 4;
-            PARAM_SPECIFIER int ProbCutMargin = 167;
-            PARAM_SPECIFIER int ProbCutImproving = 48;
+            PARAM_SPECIFIER int ProbCutMargin = 138;
+            PARAM_SPECIFIER int ProbCutImproving = 52;
             // LMR : +TtCaptureLmr/1024 ply pour un coup calme si le coup TT est une capture.
-            PARAM_SPECIFIER int TtCaptureLmr = 873;
+            PARAM_SPECIFIER int TtCaptureLmr = 830;
             // NMP seulement si le statScore du coup parent est < NmpStatMax
             // (SF14 : 23767 a son echelle, HistMax 4096 ici contre ~14000).
             PARAM_SPECIFIER int NmpStat = 1;
-            PARAM_SPECIFIER int NmpStatMax = 8913;
+            PARAM_SPECIFIER int NmpStatMax = 9607;
             // Racine : apres un fail-high, re-recherche a depth - failedHighCnt ;
             // fenetre de depart AspBase + score^2 / AspDiv, elargie de
             // delta / 4 + AspGrowAdd, beta ramene au milieu sur un fail-low.
             PARAM_SPECIFIER int FailedHighCnt = 1;
             PARAM_SPECIFIER int AspSf = 1;
-            PARAM_SPECIFIER int AspBase = 30;
-            PARAM_SPECIFIER int AspDiv = 7637;
+            PARAM_SPECIFIER int AspBase = 32;
+            PARAM_SPECIFIER int AspDiv = 5641;
             PARAM_SPECIFIER int AspGrowAdd = 6;
         }
         namespace aspiration
@@ -125,8 +125,8 @@ namespace engine_constants
             // calibration avait neutralise, mais peu profond (1.73 -> 2),
             // comme Stockfish.
             PARAM_SPECIFIER int MaxDepth = 2;
-            PARAM_SPECIFIER int MarginDepthFactor = 125;
-            PARAM_SPECIFIER int MarginConst = 130;
+            PARAM_SPECIFIER int MarginDepthFactor = 106;
+            PARAM_SPECIFIER int MarginConst = 134;
         }
         namespace reverse_futility_pruning
         {
@@ -136,8 +136,8 @@ namespace engine_constants
             // repris la pente a la place (73 -> 85). La marge du RFP est donc
             // purement proportionnelle a la profondeur.
             PARAM_SPECIFIER int MaxDepth = 6;
-            PARAM_SPECIFIER int MarginDepthFactor = 48;
-            PARAM_SPECIFIER int MarginConst = -10;
+            PARAM_SPECIFIER int MarginDepthFactor = 47;
+            PARAM_SPECIFIER int MarginConst = -20;
             // Nombre de plys de marge retires quand la position s'ameliore
             // (Stockfish : "depth - improving"). 0 restaure exactement le
             // comportement d'avant improving, donc le SPSA peut l'eteindre.
@@ -170,9 +170,9 @@ namespace engine_constants
             // d'Alcyon est a la meme echelle (meme reseau, meme sortie brute).
             PARAM_SPECIFIER int EvalGate = 1;
             PARAM_SPECIFIER int CutNodeOnly = 1;
-            PARAM_SPECIFIER int EvalMargin = 128;
-            PARAM_SPECIFIER int EvalDepthFactor = 17;
-            PARAM_SPECIFIER int EvalImproving = 49;
+            PARAM_SPECIFIER int EvalMargin = 146;
+            PARAM_SPECIFIER int EvalDepthFactor = 16;
+            PARAM_SPECIFIER int EvalImproving = 60;
         }
         namespace futility_pruning
         {
@@ -193,7 +193,7 @@ namespace engine_constants
         namespace null_move_reduction
         {
             PARAM_SPECIFIER int MaxDepth = 4;
-            PARAM_SPECIFIER int MaxMovesConst = 12;
+            PARAM_SPECIFIER int MaxMovesConst = 11;
             PARAM_SPECIFIER int MaxMovesDepthSqFactor = 2;
             // Diviseur du nombre de coups tolere quand la position ne
             // s'ameliore pas (Stockfish divise par 2). 1 = eteint.
@@ -218,8 +218,8 @@ namespace engine_constants
             PARAM_SPECIFIER int MinMovesSearched = 5;
             PARAM_SPECIFIER int MaxDepthReduction = 1;
 
-            PARAM_SPECIFIER double TableInitConst = 0.61;
-            PARAM_SPECIFIER double TableInitDiv = 2.50;
+            PARAM_SPECIFIER double TableInitConst = 0.49;
+            PARAM_SPECIFIER double TableInitDiv = 2.55;
         }
 
         // Echelle de l'ordonnancement des coups calmes. HistMax est a la fois
@@ -308,7 +308,7 @@ namespace engine_constants
         namespace see_pruning
         {
             PARAM_SPECIFIER int MaxDepth = 6;
-            PARAM_SPECIFIER int ThresholdDepthFactor = 15;
+            PARAM_SPECIFIER int ThresholdDepthFactor = 17;
         }
     }
 #else
@@ -573,24 +573,24 @@ namespace engine_constants
         {
             // Bonus d'historique = clamp(BonusMul * depth - BonusSub, 0, BonusMax),
             // le meme en malus pour les coups essayes avant la coupure.
-            PARAM_SPECIFIER int BonusMul = 154;
-            PARAM_SPECIFIER int BonusSub = 14;
-            PARAM_SPECIFIER int BonusMax = 1052;
+            PARAM_SPECIFIER int BonusMul = 160;
+            PARAM_SPECIFIER int BonusSub = 23;
+            PARAM_SPECIFIER int BonusMax = 639;
             // Ordre des captures : score += capture_hist / CaptHistDiv.
-            PARAM_SPECIFIER int CaptHistDiv = 17;
+            PARAM_SPECIFIER int CaptHistDiv = 19;
         }
         namespace lmr2
         {
             // LMR facon Stockfish, en 1/1024 de ply. Enable = 0 : ancienne LMR.
             PARAM_SPECIFIER int Enable = 1;
             PARAM_SPECIFIER int MinMoves = 2;   // reduit a partir du 2e coup (fixe)
-            PARAM_SPECIFIER int Pv = 823;
-            PARAM_SPECIFIER int Cut = 2127;
-            PARAM_SPECIFIER int NotImproving = 360;
-            PARAM_SPECIFIER int NoTT = 365;
-            PARAM_SPECIFIER int Capture = 1213;
-            PARAM_SPECIFIER int HistDiv = 4494;
-            PARAM_SPECIFIER int DeeperMargin = 34;
+            PARAM_SPECIFIER int Pv = 646;
+            PARAM_SPECIFIER int Cut = 2025;
+            PARAM_SPECIFIER int NotImproving = 431;
+            PARAM_SPECIFIER int NoTT = 386;
+            PARAM_SPECIFIER int Capture = 1141;
+            PARAM_SPECIFIER int HistDiv = 3948;
+            PARAM_SPECIFIER int DeeperMargin = 30;
             PARAM_SPECIFIER int ShallowerMargin = 0;
         }
         namespace move_pruning
@@ -598,21 +598,21 @@ namespace engine_constants
             // Elagage coup par coup (remplace la futility par noeud). Enable = 0 :
             // ancienne futility.
             PARAM_SPECIFIER int Enable = 1;
-            PARAM_SPECIFIER int FutBase = 14;
-            PARAM_SPECIFIER int FutMul = 88;
-            PARAM_SPECIFIER int FutHistDiv = 38;
+            PARAM_SPECIFIER int FutBase = -8;
+            PARAM_SPECIFIER int FutMul = 89;
+            PARAM_SPECIFIER int FutHistDiv = 26;
             PARAM_SPECIFIER int FutMaxLmrDepth = 10; // fixe
-            PARAM_SPECIFIER int HistPruneMul = 2707;
+            PARAM_SPECIFIER int HistPruneMul = 2477;
             PARAM_SPECIFIER int HistPruneMaxDepth = 4; // fixe
-            PARAM_SPECIFIER int SeeQuietMul = 14;
+            PARAM_SPECIFIER int SeeQuietMul = 15;
         }
         namespace singular2
         {
             // Extension double, extension negative et multi-cut. Enable = 0 :
             // ancienne extension singuliere (+1 seulement).
             PARAM_SPECIFIER int Enable = 1;
-            PARAM_SPECIFIER int BetaMul = 28;
-            PARAM_SPECIFIER int DoubleMargin = 21;
+            PARAM_SPECIFIER int BetaMul = 26;
+            PARAM_SPECIFIER int DoubleMargin = 14;
             PARAM_SPECIFIER int TtDepthGap = 3;     // entree TT d'au moins depth - 3 (fixe)
         }
         namespace razoring2
@@ -626,8 +626,8 @@ namespace engine_constants
             // Reduction en 1/256 de ply : R = (RBase + depth * RDepth) / 256.
             // RUse256 = 0 : ancienne formule RConst + depth / RDiv.
             PARAM_SPECIFIER int RUse256 = 1;
-            PARAM_SPECIFIER int RBase = 1011;
-            PARAM_SPECIFIER int RDepth = 91;
+            PARAM_SPECIFIER int RBase = 1042;
+            PARAM_SPECIFIER int RDepth = 90;
         }
     }
 }
