@@ -47,8 +47,8 @@ namespace engine_constants
         PARAM_SPECIFIER int TtEvalCache = 1;
         // 1 = on stocke le meilleur coup en TT meme sur fail-low (comportement historique), 0 = non (comme Stockfish).
         PARAM_SPECIFIER int TtFailLowMove = 1;
-        // 1 = `improving` calcule comme Stockfish : eval forcee a chaque noeud hors echec, repli sur ply-4, faux en echec. 0 = ancien comportement (vrai par defaut quand l'eval manque).
-        PARAM_SPECIFIER int ImprovingFull = 0;
+        // 1 = `improving` calcule comme Stockfish : eval forcee a chaque noeud hors echec, repli sur ply-4, faux en echec. 0 = ancien comportement (vrai par defaut quand l'eval manque). Defaut : 1.
+        PARAM_SPECIFIER int ImprovingFull = 1;
         // 1 = mise a jour de l'accumulateur fusionnee (un seul passage par coup).
         PARAM_SPECIFIER int FusedAccUpdate = 1;
         // 1 = premiere couche dense creuse (entrees nulles sautees).
