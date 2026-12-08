@@ -45,6 +45,8 @@ namespace engine_constants
         // 1 = eval statique brute memorisee en TT et relue au lieu de
         // recalculer le reseau.
         PARAM_SPECIFIER int TtEvalCache = 1;
+        // 1 = on stocke le meilleur coup en TT meme sur fail-low (comportement historique), 0 = non (comme Stockfish).
+        PARAM_SPECIFIER int TtFailLowMove = 1;
         // 1 = mise a jour de l'accumulateur fusionnee (un seul passage par coup).
         PARAM_SPECIFIER int FusedAccUpdate = 1;
         // 1 = premiere couche dense creuse (entrees nulles sautees).

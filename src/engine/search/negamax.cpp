@@ -863,7 +863,7 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
         (flag == TT_EXACT || best_score < static_eval_stack[ply]) &&
         std::abs(best_score) < engine_constants::eval::SyzygyScore - 1000)
         update_correction<Us>(best_score - static_eval_stack[ply], depth);
-    shared_tt.store(board.get_hash(), depth, ply, best_score, flag | (tt_pv ? kTTPvBit : 0), best_move_this_node, (engine_constants::search::TtEvalCache && static_eval_stack[ply] != kEvalNone ? int16_t(raw_eval_stack[ply]) : TTEntry::kNoEval));
+    shared_tt.store(board.get_hash(), depth, ply, best_score, flag | (tt_pv ? kTTPvBit : 0), (flag == TT_ALPHA && !engine_constants::search::TtFailLowMove ? Move(0) : best_move_this_node), (engine_constants::search::TtEvalCache && static_eval_stack[ply] != kEvalNone ? int16_t(raw_eval_stack[ply]) : TTEntry::kNoEval));
 
     return best_score;
 }
