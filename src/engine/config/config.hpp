@@ -55,8 +55,8 @@ namespace engine_constants
         PARAM_SPECIFIER int QsFutMargin = 115;
         PARAM_SPECIFIER int QsSee = 0;
         PARAM_SPECIFIER int QsSeeThr = -28;
-        PARAM_SPECIFIER int QsSoft = 0;
-        PARAM_SPECIFIER int QsTtVal = 0;
+        PARAM_SPECIFIER int QsSoft = 1;
+        PARAM_SPECIFIER int QsTtVal = 1;
         // RFP : 0 = fail-hard (beta), 1 = rend static_eval, 2 = (static_eval+beta)/2. RfpNoTtPv=1 : pas de RFP si le noeud est ttPv.
         PARAM_SPECIFIER int RfpSoft = 0;
         PARAM_SPECIFIER int RfpNoTtPv = 0;
