@@ -49,6 +49,14 @@ namespace engine_constants
         PARAM_SPECIFIER int TtFailLowMove = 1;
         // 1 = `improving` calcule comme Stockfish : eval forcee a chaque noeud hors echec, repli sur ply-4, faux en echec. 0 = ancien comportement (vrai par defaut quand l'eval manque). Defaut : 1.
         PARAM_SPECIFIER int ImprovingFull = 1;
+        // Qsearch facon Stockfish (tous a 0 = ancien comportement) : qs_fut = pruning par futilite + moveCount>2 + SEE(alpha-base),
+        // qs_see = SEE >= seuil sur toutes les captures, qs_soft = retours fail-soft (melange avec beta), qs_ttval = valeur TT comme stand-pat.
+        PARAM_SPECIFIER int QsFut = 0;
+        PARAM_SPECIFIER int QsFutMargin = 115;
+        PARAM_SPECIFIER int QsSee = 0;
+        PARAM_SPECIFIER int QsSeeThr = -28;
+        PARAM_SPECIFIER int QsSoft = 0;
+        PARAM_SPECIFIER int QsTtVal = 0;
         // 1 = mise a jour de l'accumulateur fusionnee (un seul passage par coup).
         PARAM_SPECIFIER int FusedAccUpdate = 1;
         // 1 = premiere couche dense creuse (entrees nulles sautees).
