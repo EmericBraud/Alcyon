@@ -57,6 +57,9 @@ namespace engine_constants
         PARAM_SPECIFIER int QsSeeThr = -28;
         PARAM_SPECIFIER int QsSoft = 0;
         PARAM_SPECIFIER int QsTtVal = 0;
+        // RFP : 0 = fail-hard (beta), 1 = rend static_eval, 2 = (static_eval+beta)/2. RfpNoTtPv=1 : pas de RFP si le noeud est ttPv.
+        PARAM_SPECIFIER int RfpSoft = 0;
+        PARAM_SPECIFIER int RfpNoTtPv = 0;
         // 1 = mise a jour de l'accumulateur fusionnee (un seul passage par coup).
         PARAM_SPECIFIER int FusedAccUpdate = 1;
         // 1 = premiere couche dense creuse (entrees nulles sautees).

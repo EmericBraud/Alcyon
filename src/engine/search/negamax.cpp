@@ -126,7 +126,7 @@ namespace search
     inline bool reverse_futility_pruning(SearchWorker &worker, int depth, int ply, bool in_check, bool is_pv, int beta, int &return_score)
     {
         namespace rfp = engine_constants::search::reverse_futility_pruning;
-        if (depth <= rfp::MaxDepth && !in_check && ply > 0 && !is_pv)
+        if (depth <= rfp::MaxDepth && !in_check && ply > 0 && !is_pv && !(engine_constants::search::RfpNoTtPv && worker.tt_pv_stack[ply]))
         {
             // Un seul test, sur le reseau complet (voir
             // Eval::prune_eval_relative). La seconde passe qui existait ici
@@ -148,7 +148,7 @@ namespace search
                 // informatives) qui deplace l'arbre a elle seule -- mesure a
                 // +20 % de noeuds a profondeur fixe -- donc elle merite son
                 // propre SPRT et n'a rien a faire dans le lot improving.
-                return_score = beta;
+                return_score = engine_constants::search::RfpSoft == 0 ? beta : (engine_constants::search::RfpSoft == 1 ? static_eval : (static_eval + beta) / 2);
                 return true;
             }
         }

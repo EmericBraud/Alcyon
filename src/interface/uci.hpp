@@ -558,6 +558,8 @@ public:
             UCIOption<int>(&engine_constants::search::QsSeeThr, "qs_see_thr", -1000, 0),
             UCIOption<int>(&engine_constants::search::QsSoft, "qs_soft", 0, 1),
             UCIOption<int>(&engine_constants::search::QsTtVal, "qs_ttval", 0, 1),
+            UCIOption<int>(&engine_constants::search::RfpSoft, "rfp_soft", 0, 2),
+            UCIOption<int>(&engine_constants::search::RfpNoTtPv, "rfp_nottpv", 0, 1),
             UCIOption<int>(&engine_constants::search::FusedAccUpdate, "fused_acc", 0, 1),
             UCIOption<int>(&engine_constants::search::SparseL1, "sparse_l1", 0, 1),
             UCIOption<int>(&engine_constants::search::RefreshCache, "refresh_cache", 0, 1),
