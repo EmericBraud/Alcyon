@@ -74,7 +74,19 @@ namespace search
         if (ply < 2)
             return true;
         const int cur = worker.static_eval_stack[ply];
-        const int prev = worker.static_eval_stack[ply - 2];
+        int prev = worker.static_eval_stack[ply - 2];
+        if (engine_constants::search::ImprovingFull)
+        {
+            // Comme Stockfish : en echec -> faux (l'eval du noeud n'existe pas),
+            // ancetre en echec -> on remonte a ply-4.
+            if (cur == SearchWorker::kEvalNone)
+                return false;
+            if (prev == SearchWorker::kEvalNone && ply >= 4)
+                prev = worker.static_eval_stack[ply - 4];
+            if (prev == SearchWorker::kEvalNone)
+                return true;
+            return cur > prev;
+        }
         if (cur == SearchWorker::kEvalNone || prev == SearchWorker::kEvalNone)
             return true;
         return cur > prev;
@@ -604,6 +616,8 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
     // Calcule APRES razoring/RFP/futility, qui sont les mecanismes capables
     // de remplir static_eval_stack[ply] : le lire avant reviendrait a lire
     // kEvalNone et a retomber systematiquement sur le defaut "true".
+    if (engine_constants::search::ImprovingFull && !in_check)
+        search::node_static_eval<Us>(*this, ply);
     const bool improving = search::is_improving(*this, ply);
 
     const Move prev_prev_m = (history->size() >= 2) ? (*history)[history->size() - 2].move : 0;

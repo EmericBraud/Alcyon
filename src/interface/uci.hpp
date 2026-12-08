@@ -551,6 +551,7 @@ public:
             UCIOption<int>(&engine_constants::search::TtNmpSkip, "tt_nmp_skip", 0, 1),
             UCIOption<int>(&engine_constants::search::TtEvalCache, "tt_eval_cache", 0, 1),
             UCIOption<int>(&engine_constants::search::TtFailLowMove, "tt_faillow_move", 0, 1),
+            UCIOption<int>(&engine_constants::search::ImprovingFull, "improving_full", 0, 1),
             UCIOption<int>(&engine_constants::search::FusedAccUpdate, "fused_acc", 0, 1),
             UCIOption<int>(&engine_constants::search::SparseL1, "sparse_l1", 0, 1),
             UCIOption<int>(&engine_constants::search::RefreshCache, "refresh_cache", 0, 1),
