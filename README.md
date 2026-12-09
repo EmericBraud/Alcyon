@@ -8,7 +8,7 @@ High-Performance Chess Engine in C++
 
 <sub>Formerly known as Chess26.</sub>
 
-![Version](https://img.shields.io/badge/version-v8.0-blue)
+![Version](https://img.shields.io/badge/version-v8.1-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Language](https://img.shields.io/badge/language-C%2B%2B23-blue)
 
@@ -67,6 +67,20 @@ original network (`nn-62ef826d1a6d`, [CCRL 40/40](https://computerchess.org.uk/4
 rating **3570**): 80 wins, 139 losses, 179 draws, SPRT [0, 10] rejected. Its CCRL
 estimate is 3570 − 52 ≈ **3520**, read directly from a CCRL-rated opponent close
 in strength, which makes it the most reliable figure in the table.
+
+**v8.1** adds, on top of v8, the next round of Stockfish 14 search mechanisms
+(ttPv, ProbCut, 4- and 6-ply continuation histories, root `failedHighCnt`
+re-search) and a second and third SPSA tune. Each step was validated by a
+self-play SPRT against the step before it, on OpenBench at 10s+0.1s:
+tuned values n2 **+21 Elo** (vs the untuned mechanisms), tuned values n3
+**+14 Elo** (vs n2), Stockfish-style `improving` about **+2 ± 3 Elo** (not
+concluded, kept), and a quiescence search that reads the transposition-table
+value as stand-pat and returns soft cutoffs **+9.8 Elo** (SPRT passed, 7,340
+games). These gains overlap and each was measured against a different
+baseline, so they are not summed here: **v8.1 has not been measured as a whole
+against v8.0**, and the mechanisms themselves were never run against v8.0 on
+their own. No new match against Stockfish was played, so the table above is
+unchanged.
 
 v6.0 was the first version **ahead of Stockfish 8** at this time control; v6.1
 adds a learned time manager; v6.2 makes the network ~44% faster with an
