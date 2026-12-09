@@ -455,7 +455,12 @@ void SearchWorker::iterative_deepening()
                 }
             }
             prev_iter_nodes = nodes_total;
-            if (soft > 0)
+            // Pendant le ponder le temps de l'adversaire est gratuit : la limite
+            // souple ne s'applique qu'apres le ponderhit (qui remet le chrono a
+            // zero). Sans cela la recherche s'arretait apres ~50 % du budget
+            // PENDANT que l'adversaire reflechissait, et le bestmove partait avant
+            // le ponderhit.
+            if (soft > 0 && !manager.pondering())
             {
                 // Plus le coup racine est stable depuis longtemps, moins une
                 // iteration de plus a de chances de le changer -- mesure a

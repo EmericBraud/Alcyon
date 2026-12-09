@@ -141,6 +141,7 @@ public:
     // les workers, qui detiennent un const EngineManager &.
     int max_depth_limit() const { return max_depth.load(std::memory_order_relaxed); }
     int soft_limit_ms() const { return soft_limit.load(std::memory_order_relaxed); }
+    bool pondering() const { return is_pondering.load(std::memory_order_relaxed); }
     long long elapsed_ms() const
     {
         return std::chrono::duration_cast<std::chrono::milliseconds>(
