@@ -509,6 +509,19 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
                                     : (is_pv || (sf14::TtPv && shared_tt.probe_pv(board.get_hash())));
     tt_pv_stack[ply] = tt_pv;
     const bool tt_capture = tt_move != 0 && tt_move.is_capture();
+    // Termes ttPv du LMR de Stockfish : valeur et profondeur de l'entree TT,
+    // lues seulement si une des options est active (sinon aucun cout).
+    int ttpv_above = 0, ttpv_deep = 0;
+    if (tt_pv && (sf14::LmrTtPvAbove || sf14::LmrTtPvDeep || sf14::LmrTtPvDeepCut))
+    {
+        TTFlag pf = TT_EXACT;
+        int ps = 0, pd = 0;
+        if (shared_tt.peek(board.get_hash(), ply, ps, pd, pf))
+        {
+            ttpv_above = ps > alpha;
+            ttpv_deep = pd >= depth;
+        }
+    }
 
     if (search::should_qsearch(depth, ply, in_check))
         return qsearch<Us>(alpha, beta, ply);
@@ -738,6 +751,9 @@ int SearchWorker::negamax(int depth, int alpha, int beta, int ply, bool allow_nu
                 // SF14 : moins de reduction si la position est passee par la PV,
                 // plus pour un coup calme quand le coup TT est une capture.
                 r -= tt_pv * sf14::TtPvLmr;
+                if (tt_pv)
+                    r += sf14::LmrTtPvAdd - is_pv * sf14::LmrTtPvPv - ttpv_above * sf14::LmrTtPvAbove -
+                         ttpv_deep * (sf14::LmrTtPvDeep + cut_node * sf14::LmrTtPvDeepCut);
                 r += (!is_tactical && tt_capture) * sf14::TtCaptureLmr;
                 r += lmr_adj * 1024;
                 const int d = std::clamp(new_depth - r / 1024, 1, new_depth + 1);

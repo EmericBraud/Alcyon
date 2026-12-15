@@ -91,6 +91,15 @@ namespace engine_constants
             // LMR : -TtPvLmr/1024 ply si ttPv ; NMP : marge + TtPvNmp si ttPv.
             PARAM_SPECIFIER int TtPv = 1;
             PARAM_SPECIFIER int TtPvLmr = 826;
+            // Termes ttPv du LMR de Stockfish (1/1024 ply, 0 = inactif) : en plus de
+            // TtPvLmr, -LmrTtPvPv si noeud PV, -LmrTtPvAbove si la valeur TT > alpha,
+            // -(LmrTtPvDeep + cut * LmrTtPvDeepCut) si la profondeur TT >= depth ;
+            // +LmrTtPvAdd si ttPv (le terme de reduction de SF). SF : 1004/885/816/940/929.
+            PARAM_SPECIFIER int LmrTtPvPv = 0;
+            PARAM_SPECIFIER int LmrTtPvAbove = 0;
+            PARAM_SPECIFIER int LmrTtPvDeep = 0;
+            PARAM_SPECIFIER int LmrTtPvDeepCut = 0;
+            PARAM_SPECIFIER int LmrTtPvAdd = 0;
             PARAM_SPECIFIER int TtPvNmp = 138;
             // Historiques de suite aux plies 4 et 6 (meme table que le ply 2).
             PARAM_SPECIFIER int ContHist46 = 1;
